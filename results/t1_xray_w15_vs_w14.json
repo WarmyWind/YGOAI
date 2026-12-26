@@ -1,0 +1,346 @@
+{
+  "s4_d512_8l_w15_phaseC_ws16": {
+    "solitaire_prio10_ed": 2.938,
+    "solitaire_prio10_wr": 0.7,
+    "live_nomc_prio10_n": 59,
+    "live_nomc_prio10_ed": 1.949,
+    "live_nomc_prio10_wr": 0.5254,
+    "live_other10_nomc_n": 64,
+    "live_other10_nomc_ed": 1.562,
+    "live_other10_nomc_wr": 0.5469,
+    "live_undermc_prio10_n": 21,
+    "live_undermc_prio10_ed": 1.333,
+    "live_undermc_prio10_wr": 0.2857,
+    "live_undermc_all20_n": 37,
+    "live_undermc_all20_ed": 1.243,
+    "live_undermc_all20_wr": 0.4324,
+    "per_deck_prio10_sol": {
+      "Maliss": [
+        3.5,
+        0.75,
+        0
+      ],
+      "Yummy": [
+        6.75,
+        0.375,
+        0
+      ],
+      "Lunalight": [
+        4.0,
+        0.875,
+        0
+      ],
+      "Unchained": [
+        2.625,
+        0.875,
+        0
+      ],
+      "Rikka": [
+        3.375,
+        0.625,
+        0
+      ],
+      "Branded": [
+        2.375,
+        0.875,
+        0
+      ],
+      "Dracotail": [
+        1.625,
+        0.75,
+        0
+      ],
+      "Artmage": [
+        0.25,
+        1.0,
+        0
+      ],
+      "ElfnoteKewlTune": [
+        3.25,
+        0.625,
+        0
+      ],
+      "SkyStriker": [
+        1.625,
+        0.25,
+        0
+      ]
+    },
+    "per_deck_prio10_live": {
+      "Maliss": [
+        3.25,
+        0.75,
+        0
+      ],
+      "Yummy": [
+        2.625,
+        0.375,
+        5
+      ],
+      "Lunalight": [
+        1.0,
+        0.0,
+        6
+      ],
+      "Unchained": [
+        1.25,
+        0.375,
+        1
+      ],
+      "Rikka": [
+        2.125,
+        0.625,
+        2
+      ],
+      "Branded": [
+        2.0,
+        0.625,
+        0
+      ],
+      "Dracotail": [
+        1.25,
+        0.125,
+        2
+      ],
+      "Artmage": [
+        0.75,
+        1.0,
+        1
+      ],
+      "ElfnoteKewlTune": [
+        2.25,
+        0.5,
+        3
+      ],
+      "SkyStriker": [
+        1.375,
+        0.25,
+        1
+      ]
+    },
+    "per_deck_other10_live": {
+      "Blitzclique": [
+        0.0,
+        0.625,
+        1
+      ],
+      "BrandedChaosRitual": [
+        0.125,
+        0.375,
+        0
+      ],
+      "ChaosRitual": [
+        0.0,
+        0.5,
+        0
+      ],
+      "ClownCrew": [
+        1.375,
+        0.625,
+        3
+      ],
+      "DarkMagician": [
+        1.375,
+        0.25,
+        2
+      ],
+      "DarkMagicianChaosRitual": [
+        1.375,
+        0.625,
+        1
+      ],
+      "Elfnote": [
+        1.625,
+        0.125,
+        0
+      ],
+      "Invoked": [
+        4.375,
+        0.625,
+        3
+      ],
+      "SacredBeast": [
+        1.0,
+        0.875,
+        4
+      ],
+      "Witchcrafter": [
+        3.5,
+        1.0,
+        2
+      ]
+    }
+  },
+  "s4_d512_8l_w14_phaseC_ws16": {
+    "solitaire_prio10_ed": 2.85,
+    "solitaire_prio10_wr": 0.675,
+    "live_nomc_prio10_n": 58,
+    "live_nomc_prio10_ed": 1.862,
+    "live_nomc_prio10_wr": 0.569,
+    "live_other10_nomc_n": 64,
+    "live_other10_nomc_ed": 1.5,
+    "live_other10_nomc_wr": 0.5,
+    "live_undermc_prio10_n": 22,
+    "live_undermc_prio10_ed": 1.5,
+    "live_undermc_prio10_wr": 0.4545,
+    "live_undermc_all20_n": 38,
+    "live_undermc_all20_ed": 1.395,
+    "live_undermc_all20_wr": 0.5,
+    "per_deck_prio10_sol": {
+      "Maliss": [
+        3.875,
+        0.75,
+        0
+      ],
+      "Yummy": [
+        6.625,
+        0.625,
+        0
+      ],
+      "Lunalight": [
+        3.875,
+        0.625,
+        0
+      ],
+      "Unchained": [
+        2.125,
+        0.75,
+        0
+      ],
+      "Rikka": [
+        3.25,
+        0.75,
+        0
+      ],
+      "Branded": [
+        2.375,
+        0.625,
+        0
+      ],
+      "Dracotail": [
+        1.375,
+        0.625,
+        0
+      ],
+      "Artmage": [
+        0.25,
+        0.875,
+        0
+      ],
+      "ElfnoteKewlTune": [
+        3.25,
+        0.75,
+        0
+      ],
+      "SkyStriker": [
+        1.5,
+        0.375,
+        0
+      ]
+    },
+    "per_deck_prio10_live": {
+      "Maliss": [
+        3.125,
+        0.75,
+        0
+      ],
+      "Yummy": [
+        2.5,
+        0.5,
+        5
+      ],
+      "Lunalight": [
+        1.125,
+        0.25,
+        6
+      ],
+      "Unchained": [
+        1.25,
+        0.375,
+        1
+      ],
+      "Rikka": [
+        1.875,
+        0.875,
+        2
+      ],
+      "Branded": [
+        2.0,
+        0.625,
+        0
+      ],
+      "Dracotail": [
+        1.625,
+        0.125,
+        2
+      ],
+      "Artmage": [
+        0.875,
+        0.875,
+        1
+      ],
+      "ElfnoteKewlTune": [
+        2.375,
+        0.625,
+        4
+      ],
+      "SkyStriker": [
+        0.875,
+        0.375,
+        1
+      ]
+    },
+    "per_deck_other10_live": {
+      "Blitzclique": [
+        0.0,
+        0.5,
+        1
+      ],
+      "BrandedChaosRitual": [
+        0.125,
+        0.5,
+        0
+      ],
+      "ChaosRitual": [
+        0.0,
+        0.5,
+        1
+      ],
+      "ClownCrew": [
+        1.5,
+        0.375,
+        3
+      ],
+      "DarkMagician": [
+        1.375,
+        0.375,
+        1
+      ],
+      "DarkMagicianChaosRitual": [
+        1.25,
+        0.75,
+        1
+      ],
+      "Elfnote": [
+        1.25,
+        0.125,
+        0
+      ],
+      "Invoked": [
+        4.625,
+        0.5,
+        3
+      ],
+      "SacredBeast": [
+        1.0,
+        0.625,
+        4
+      ],
+      "Witchcrafter": [
+        3.375,
+        0.875,
+        2
+      ]
+    }
+  }
+}

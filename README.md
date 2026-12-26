@@ -5,7 +5,13 @@
 [![Simulator](https://img.shields.io/badge/Simulator-Open--Source%20ygoenv%20%2F%20OCGCore-green.svg)](#repository-structure--open-source-reproduction)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **TL;DR** — **YGOAI** is an open-source academic reinforcement learning system written in pure **JAX / Flax / Optax** for mastering **modern competitive trading card games (Yu-Gi-Oh!)** inside the open-source C++ `ygoenv` / OCGCore simulator. In the research tradition of OpenSpiel, Hanabi, Poker (Pluribus), and Stratego (DeepNash), we combine an **asymmetric Transformer + GRU Actor-Critic (`8L/4L, d=512, ~78.5M` trainable parameters)**, **R-NaD + MMD-KL self-play league training**, **calibrated hidden-information belief modeling**, and **Perfect-Information Monte Carlo (PIMC) determinized tree search + Expert Iteration (ExIt)** scaled across **`2.24B+` environment steps** on **Cloud TPU v5e (`~3,796 SPS`, `~44%` learner MFU, `5.33 GiB` HBM)**.
+> **TL;DR** — **YGOAI** is an open-source academic reinforcement learning system written in pure **JAX / Flax / Optax** for mastering **modern competitive trading card games (Yu-Gi-Oh!)** inside the open-source C++ `ygoenv` / OCGCore simulator. In the research tradition of OpenSpiel, Hanabi, Poker (Pluribus), and Stratego (DeepNash), we combine an **asymmetric Transformer + GRU Actor-Critic (`8L/4L, d=512, ~78.5M` trainable parameters)**, **R-NaD + MMD-KL self-play league training**, **calibrated hidden-information belief modeling**, and **Perfect-Information Monte Carlo (PIMC) determinized tree search + Expert Iteration (ExIt)** verified across both **Cloud TPU v5e (`~3,796 SPS`, `5.33 GiB` HBM)** and **single-GPU NVIDIA CUDA/JAX (`388.1 SPS` on RTX 3090, `env_time < 0.5%`, `0 NaN`)** over **`2.24B+` cumulative environment steps**.
+
+### Verification & Reproducibility Quick Links
+
+- **Public Wave 14 Baseline Checkpoint (`d=512 8L/4L, 450M` steps) & SHA256 Assets**: **[GitHub Release `v0.1-w14-baseline`](https://github.com/WarmyWind/YGOAI/releases/tag/v0.1-w14-baseline)**
+- **Raw Unmodified Evaluation JSONs, `150M`-Step Training Logs & Reproduction Guide**: **[`results/REPRODUCE.md`](results/REPRODUCE.md)** & **[`results/`](results/)**
+- **Single-GPU CUDA/JAX Benchmark (`RTX 3090`) & Focused `1x H100 80GB` Pilot Plan**: **[`results/GPU_PILOT_PLAN.md`](results/GPU_PILOT_PLAN.md)** & **[`results/bench_rtx3090_gpu_d512.jsonl`](results/bench_rtx3090_gpu_d512.jsonl)**
 
 ---
 
@@ -17,11 +23,12 @@
 | --- | --- | --- |
 | **Neural Architecture** | **`~78.5M` trainable params** | Pure JAX/Flax/Optax Asymmetric Actor-Critic (`Actor 8L` + `Critic 4L`, `d_model=512`, `head_dim=64`, `GRU 512`, `max_options=96`, `n_history=128`, `stop_grad_obs_value=True`, Phase-C structured tokens) |
 | **Training Scale** | **`2.24B+` env steps** | `1.79B` steps (`6L d=256`) + **`600M` steps (`8L/4L d=512`)** through Wave 15 via function-preserving `Net2WiderNet + Zero-Init Depth Stacking` |
-| **Cloud TPU Efficiency** | **`~3,796 SPS` / `~44%` Learner MFU** | Single `v5litepod-4` (`4x TPU v5e`, `bfloat16` `pmap`, `512` parallel envs); **`5.33 / 15.75 GiB` peak HBM**, **`~35%` end-to-end MFU**, `0` NaNs, `0` Lua engine errors |
+| **Cloud TPU Efficiency** | **`~3,796 SPS` / `~44%` Learner MFU** | Single `v5litepod-4` (`4x TPU v5e`, `bfloat16` `pmap`, `512` parallel envs); **`5.33 / 15.75 GiB` peak HBM**, **`~35%` end-to-end MFU**, `0` NaNs, `0` Lua engine errors (`results/s4_d512_8l_w{14,15}_*.jsonl`) |
+| **Single-GPU CUDA/JAX Bench** | **`388.1 SPS`** (`env_time < 0.5%`) | Full unfrozen `d=512 8L/4L` + SearchAux + `--opp-greedy` on `1x RTX 3090 24GB` (WSL2): `16.84 GiB` delta, `env_time = 0.105s`, `0` NaN, `0` Lua errors (`results/bench_rtx3090_gpu_d512.jsonl`; `1x H100` projection `1,200–1,750 SPS`) |
 | **Opponent Archetype Belief** | **`99.51%` Turn 3+** (`96.51%` Turn 2) | Wave 15 canonical `400ep` locked-seed (`seed=90000`, `toggle_domain_rand=True`) — all-time record; unseen-deck `OW_v3`: `97.27%` T3+ (`91.33%` T2) |
 | **Hidden Handtrap Inference** | **`0.8671` Macro AUROC** | Canonical within-deck hidden handtraps: Maxx "C" **`0.9544`**, Mulcharmy Fuwalos **`0.9403`**, Infinite Impermanence **`0.9269`** (unseen-deck `OW_v3`: `0.8021`) |
 | **Value Calibration (Record)** | **Canonical Critic `0.9313` / `ECE 0.0071`**<br>**Canonical ObsVal `0.8759` / `ECE 0.0120`**<br>**Unseen `OW_v3` Critic `0.9289` / `ECE 0.0110`** | All-time calibration record (`ObsRawValue 0.8760 / ECE 0.0126`); on unseen `OW_v3` decks, **`4.7x`** Critic ECE (`0.0514 -> 0.0110`, `+0.0457` AUROC) and **`3.0x`** ObsVal ECE (`0.0485 -> 0.0161`, `+0.0431` AUROC) gain over Wave 14 |
-| **ExIt Search Absorption (`tree_v2`)** | **`+70 Elo` -> `+17 Elo`** (`60.00% -> 52.50%`) | `120g CRN` (`m=6, K=6, F=5, p=10`, `seed=210000`): W14 raw vs `tree_v2` was `60.00%` (`14-2`, `p=0.0042`, `disagree 20.82%`); **W15 absorbed search down to `52.50%` (`4-1`, `p=0.375`, `disagree 17.01%`, `55/60` pairs tied)** |
+| **ExIt Search Absorption (`tree_v2`)** | **`+70 Elo` -> `+53 Elo` -> `+17 Elo`** (`60.00% -> 57.50% -> 52.50%`) | `120g CRN` (`m=6, K=6, F=5, p=10`, `seed=210000`): W12 `60.00%` (`14-2`, `p=0.0042`), W13 `58.33%` (`12-1`, `p=0.0034`), W14 `57.50%` (`13-4`, `p=0.0490`, `488.4 ms`, `disagree 20.82%`), **W15 `52.50%` (`4-1`, `p=0.3750`, `disagree 17.01%`, `55/60` pairs tied)** |
 | **Tactical Discipline & Blunders** | **`0 / 712` (`0.000%`) `M1->EP` argmax**<br>**Under-MC `ED = 1.333`** (`<= 1.35` gate) | `M1->EP` sample `1/743` (`0.135%`); Gate-1 T1 X-Ray improved all 3 buckets vs W14 (Solitaire `2.850 -> 2.938`, No-MC `1.862 -> 1.949`, Under-MC Priority-10 `1.500 -> 1.333`, All-20 `1.395 -> 1.243`) |
 | **Controlled ExIt Ablation** | **`59-26` sweeps (`p = 0.00044`)** | Stage 2C/2E (`~4:1` PPO:search ratio): `Critic AUROC 0.9573`, `ObsRawVal 0.8968`, held-out Open-World `sample 55.21%` (`15-3`, `p = 0.0075`) |
 | **Wave 15 Final H2H & Governance** | **`CTO-ON +4.37 pp` (`52.62%`)**<br>**Closed-20 `51.25%` (`640g argmax`)** | `1,040g` incl. CTO `51.78%`; `vs w13 52.75% argmax / 53.12% sample`; `OW_v3 48.75% argmax / 50.83% sample`. **Anti-Goodhart Gate**: retained as best-calibrated warmstart foundation (W14 kept as H2H Champion pending Wave 15.5) |
@@ -145,21 +152,21 @@ flowchart TD
 
 | Wave | `d=512` Steps | Adjacent H2H (`argmax` vs prev) | Held-Out OW H2H (`argmax` / `sample`) | Unseen-Deck OW Diag (`Critic` / `ObsVal` AUROC, ECE) | Canonical `400ep` Diag (`Critic` / `ObsVal`, Belief) | Live `tree_v2` Surplus (`120g CRN`) |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Wave 12** | `150M` | `51.88%` Cross / `49.17%` Mirror | `49.17%` / `50.62%` | `0.9074` (`0.0283`) / `0.8396` (`0.0145`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `+70 Elo`) |
-| **Wave 13** | `300M` | `52.00%` Cross / `54.58%` Mirror | **`56.25%`** (`p=0.017`) / `51.67%` | `0.9195` (`0.0132`) / `0.8526` (`0.0133`) | — | **`58.33%`** (`10-1`, `p=0.0117`, `+58 Elo`) |
-| **Wave 14** *(H2H Champion)* | `450M` | `51.75%` Cross (`19d 53.02%`) / `51.67%` Mirror<br>*(`54.34%` vs W12, `p=5.37e-5`)* | **`55.00%`** (`p=0.036`) / `51.25%` | `0.8832` (`0.0514`) / `0.8186` (`0.0485`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `+70 Elo`, `451.5 ms`) |
-| **Wave 15** *(Final 9-Step Gate)* | `600M` | `51.25%` (`640g`: Cross `51.00%`, Mirror `51.67%`)<br>**`CTO-ON 52.62%` (`+4.37 pp`)**; `1,040g` `51.78%`<br>*(`52.75% argmax` / `53.12% sample` vs W13)* | `48.75%` (`9-12`) / `50.83%` (`15-13`) *(60 unseen `OW_v3` decks)* | **`0.9289` (`0.0110`)** / **`0.8617` (`0.0161`)**<br>*(BSS `0.5497/0.3799`, `T3+ 97.27%`, Threat `0.8021`)* | **`0.9313` (`0.0071`)** / **`0.8759` (`0.0120`)**<br>**`T3+ 99.51%`**, Handtrap **`0.8671`** | **`52.50%`** (`4-1`, `p=0.375`, **`+17 Elo`**, `55/60` tied) |
+| **Wave 12** | `150M` | `51.88%` Cross / `49.17%` Mirror | `49.17%` / `50.62%` | `0.9074` (`0.0283`) / `0.8396` (`0.0145`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `366.8 ms`, `+70 Elo`) |
+| **Wave 13** | `300M` | `52.00%` Cross / `54.58%` Mirror | **`56.25%`** (`p=0.017`) / `51.67%` | `0.9195` (`0.0132`) / `0.8526` (`0.0133`) | — | **`58.33%`** (`12-1`, `p=0.0034`, `393.0 ms`, `+58 Elo`) |
+| **Wave 14** *(H2H Champion)* | `450M` | `51.75%` Cross (`19d 53.02%`) / `51.67%` Mirror<br>*(`54.34%` vs W12, `p=5.37e-5`)* | **`55.00%`** (`p=0.036`) / `51.25%` | `0.8832` (`0.0514`) / `0.8186` (`0.0485`) | — | **`57.50%`** (`13-4`, `p=0.0490`, `488.4 ms`, `+53 Elo`) |
+| **Wave 15** *(Final 9-Step Gate)* | `600M` | `51.25%` (`640g`: Cross `51.00%`, Mirror `51.67%`)<br>**`CTO-ON 52.62%` (`+4.37 pp`)**; `1,040g` `51.78%`<br>*(`52.75% argmax` / `53.12% sample` vs W13)* | `48.75%` (`9-12`) / `50.83%` (`15-13`) *(60 unseen `OW_v3` decks)* | **`0.9289` (`0.0110`)** / **`0.8617` (`0.0161`)**<br>*(BSS `0.5497/0.3799`, `T3+ 97.27%`, Threat `0.8021`)* | **`0.9313` (`0.0071`)** / **`0.8759` (`0.0120`)**<br>**`T3+ 99.51%`**, Handtrap **`0.8671`** | **`52.50%`** (`4-1`, `p=0.3750`, `689.6 ms`, **`+17 Elo`**, `55/60` tied) |
 
 ### Complete Wave 15 Iron Gate Results & Honest Governance Decision
 
-Wave 15 (`450M -> 600M`, `150M` steps on `v5litepod-4`) completed **100% of its 9-Step Iron Gate** on the open-source `ygoenv` V5 simulator, yielding four clear structural breakthroughs alongside an honest H2H plateau:
+Wave 15 (`450M -> 600M`, `150M` steps on `v5litepod-4`) completed **100% of its 9-Step Iron Gate** on the open-source `ygoenv` V5 simulator (all unmodified raw JSON/JSONL artifacts committed in [`results/`](results/REPRODUCE.md)), yielding four clear structural breakthroughs alongside an honest H2H plateau:
 
-- **1. Dramatic ExIt Search Absorption (`+70 Elo -> +17 Elo`)**: On locked-seed `120g CRN` (`tree_v2 m=6, K=6, F=5, p=10`, `seed=210000`), live search surplus over raw policy fell sharply from **`60.00%` (`14-2` sweeps, `p = 0.0042`, `disagree = 20.82%`, `+70 Elo`)** on Wave 14 down to **`52.50%` (`4-1` sweeps, `p = 0.375`, `19d 52.63%`, `disagree = 17.01%`, `55/60` pairs tied, `+17 Elo`)** on Wave 15—passing our `<= 55.0%` ExIt absorption gate and demonstrating that Wave 15 successfully internalized the W14-generation search teacher.
+- **1. Dramatic ExIt Search Absorption (`+70 Elo -> +53 Elo -> +17 Elo`)**: Across the identical locked-seed `120g CRN` benchmark (`tree_v2 m=6, K=6, F=5, p=10`, `seed=210000`), live search surplus over raw policy declined monotonically from **`60.00%` (`14-2`, `p = 0.0042`, `+70 Elo`)** on Wave 12 and **`57.50%` (`13-4`, `p = 0.0490`, `488.4 ms`, `disagree = 20.82%`, `+53 Elo`)** on Wave 14 down to **`52.50%` (`4-1`, `p = 0.3750`, `689.6 ms`, `19d 52.63%`, `disagree = 17.01%`, `55/60` pairs tied, `+17 Elo`)** on Wave 15—passing our `<= 55.0%` ExIt absorption gate and demonstrating that Wave 15 successfully internalized the W14-generation search teacher.
 - **2. All-Time Record Calibration & Unseen-Deck Generalization**: On canonical `400ep` locked-seed diagnostics (`seed=90000`, `toggle_domain_rand=True`), Wave 15 set project records across every belief and value metric (`Critic AUROC = 0.9313 / ECE = 0.0071`, `ObsValue AUROC = 0.8759 / ECE = 0.0120`, `ObsRawValue = 0.8760 / ECE = 0.0126`, Opponent Archetype `T3+ = 99.51%`, `T2 = 96.51%`, Within-Deck Handtrap Macro `AUROC = 0.8671`). Crucially, on **60 completely unseen `OW_v3` deck variants (`400ep`)**, Wave 15 improved Critic `ECE` by **`4.7x`** (`0.0514 -> 0.0110`, `AUROC 0.8832 -> 0.9289`, `BSS = 0.5497`) and `ObsValue ECE` by **`3.0x`** (`0.0485 -> 0.0161`, `AUROC 0.8186 -> 0.8617`, `BSS = 0.3799`), with `97.27%` Turn-3+ unseen-deck belief accuracy and `0` draws.
 - **3. Tactical Discipline & Zero-Blunder Execution**: `M1->EP` premature end-phase blunders hit **`0 / 712 (0.000%)` argmax** (`1 / 743 = 0.135%` sample). On Gate-1 stratified Turn-1 X-Ray (`w15 vs w14`, locked seeds), Wave 15 improved all three regimes: Solitaire Priority-10 (`ED 2.850 -> 2.938`, WR `67.5% -> 70.0%`), Live No-Maxx-C Priority-10 (`ED 1.862 -> 1.949`), and **Live Under-Maxx-C / Fuwalos discipline** (`Priority-10 ED 1.500 -> 1.333`, passing the `<= 1.35` gate; `All-20 ED 1.395 -> 1.243`).
 - **4. `20x20` Meta-Game Nash Equilibrium (`4,560g argmax` CRN)**: `ChaosRitual` Nash dominance dropped **`-16.7 pp`** from `66.7%` (W14) to **`50.0%`** (W15: `ChaosRitual 50.0%`, `DarkMagicianChaosRitual 37.5%`, `Blitzclique 12.5%`), with broad matrix win-rate gains across complex archetypes (`DarkMagician +4.83 pp`, `Witchcrafter +4.60 pp`, `Elfnote +3.07 pp`, `Maliss +2.85 pp`, `Unchained +2.85 pp`, `Dracotail +2.41 pp`)—though complex combo decks still hold `0%` exact Nash support, leaving clear headroom for targeted next-generation search shards.
 
-> **Anti-Goodhart Governance Decision**: Despite setting all-time records in calibration, belief, Turn-1 discipline, `CTO-ON` (`52.62%`, `+4.37 pp`), and ExIt search absorption (`+70 Elo -> +17 Elo`), Wave 15's Closed-20 `640g argmax` (`51.25%`, `33-25`, `p = 0.358`) and `OW_v3 argmax` (`48.75%`, `9-12`, `p = 0.664`) fell below our strict `>= 52.5%` promotion threshold. Under our Anti-Goodhart discipline, we **do NOT promote Wave 15 over Wave 14 as H2H Champion**; instead, we retain Wave 15 as our **all-time best-calibrated value/belief/Turn-1 warmstart foundation**.
+> **Anti-Goodhart Governance Decision**: Despite setting all-time records in calibration, belief, Turn-1 discipline, `CTO-ON` (`52.62%`, `+4.37 pp`), and ExIt search absorption (`+53 Elo -> +17 Elo`), Wave 15's Closed-20 `640g argmax` (`51.25%`, `33-25`, `p = 0.358`) and `OW_v3 argmax` (`48.75%`, `9-12`, `p = 0.664`) fell below our strict `>= 52.5%` promotion threshold. Under our Anti-Goodhart discipline, we **do NOT promote Wave 15 over Wave 14 as H2H Champion**; instead, we retain Wave 15 as our **all-time best-calibrated value/belief/Turn-1 warmstart foundation**.
 
 Full `upd=0..4577` training trajectory analysis paired with our **Stage 2C / 2E** controlled ablations (`ObsRawVal AUROC 0.8968`, `Critic AUROC 0.9573`, **`59-26` paired sample sweeps, `p = 0.00044`**) confirmed the **three concrete levers** now under active testing in **Wave 15.5 (`36M`-step TPU v5e ablations)**:
 
@@ -185,7 +192,7 @@ A full ledger of all 11 falsified hypotheses and root-cause analyses lives in [d
 ## Research Roadmap: Wave 15.5 Ablations, Tight-Loop Online ExIt & Open-World Scaling
 
 1. **Wave 15.5 Controlled TPU v5e Ablations (`36M`-Step Warmstarts from Wave 15)**: Validate the three trajectory-verified levers before committing the next `150M`-step main run: (a) unlocking `kl_adaptive` step size above the `0.0003` floor, (b) annealing terminal policy entropy (`0.266 -> ~0.20`), and (c) combining a stronger `SA:PPO` ExIt ratio with deterministic (`--opp-greedy`) league anchors and fresh Wave 15 R6 search shards focused on complex combo archetypes.
-2. **Tight-Loop Online ExIt (`30M–50M` Refresh Cycles)**: Replace static `150M`-step shard banks (`29:1` dilution) with tighter online ExIt cycles that refresh `tree_v2 / tree_v3_hybrid` shards every `30M–50M` steps—now critical since Wave 15 has already absorbed W14-generation `tree_v2` search down from `+70 Elo` to `+17 Elo`.
+2. **Tight-Loop Online ExIt (`30M–50M` Refresh Cycles)**: Replace static `150M`-step shard banks (`29:1` dilution) with tighter online ExIt cycles that refresh `tree_v2 / tree_v3_hybrid` shards every `30M–50M` steps—now critical since Wave 15 has already absorbed W14-generation `tree_v2` search down from `+53 Elo` (`57.50%`) to `+17 Elo` (`52.50%`).
 3. **Expanding Archetype Diversity & `TurnOrderHead` Unlock**: Introduce blind-going-second archetypes alongside multi-layer partial-slice warmstarting (`BeliefHead` + `belief_fb_mlp`) and scale from 20 competitive archetypes toward 60–80+ open-world archetypes with `schema_v2` zero-violation deck randomization.
 4. **Sub-Millisecond Copy-on-Write Search Backends & Adaptive Metagame**: Evaluate Copy-on-Write simulator cloning (`~5 us` per clone vs replay-based cloning) to unlock deeper infoset search beyond flat PIMC, paired with Nash meta-solvers (`tools/p4_meta_solver.py`) and `lua_err == 0` CRN-verified deck optimization once complex archetypes earn positive Nash support.
 
@@ -231,6 +238,12 @@ YGOAI/
 │   ├── net2wider_d256_to_d512.py    # Function-preserving Net2WiderNet + zero-init depth stacker
 │   ├── w15_exit_kl_distill.py       # Offline KL-anchored ExIt distillation ablation harness
 │   └── probe_{m1_to_ep,t1_split_xray}.py # Gameplay behavioral diagnostics
+├── results/
+│   ├── REPRODUCE.md                 # End-to-end verification guide & 1-to-1 metric-to-JSON lineage map
+│   ├── GPU_PILOT_PLAN.md            # Measured RTX 3090 CUDA/JAX benchmark & focused 1x H100 80GB pilot plan
+│   ├── bench_rtx3090_gpu_d512.jsonl # Unmodified single-GPU RTX 3090 CUDA/JAX full d=512 training telemetry
+│   ├── eval_w14_* / eval_w15_*.json # Unmodified raw CRN H2H, OW_v3, tree_v2, Nash, M1->EP, & T1 X-Ray JSONs
+│   └── s4_d512_8l_w{14,15}_*.jsonl  # Unmodified 150M-step Cloud TPU v5litepod-4 training telemetry logs
 ├── tests/
 │   ├── test_engine_audit_fixes.py   # Static & runtime PTIE zero-leak, Core Guard V4, & clone_branches tests
 │   └── test_w15_redteam_invariants.py # Pure-Python automated regression suite for all P0/P1 invariants
@@ -240,7 +253,9 @@ YGOAI/
 
 ### Quick Start & Open-Source `ygoenv` Setup
 
-> **Note on Copyrighted Game Assets**: This repository contains **code and documentation only**—no model weights, no compiled binaries, and no copyrighted upstream `.lua` card scripts or `cards.cdb` databases. Follow the upstream open-source `ygoenv` / OCGCore setup steps below to fetch them cleanly on Linux (Ubuntu 22.04+ / Cloud TPU VM).
+> **Pre-Trained Baseline Weights & Verification Assets**: Download the verified **Wave 14 (`d=512 8L/4L, 450M` steps)** `fp16` checkpoint and numeric benchmark assets from GitHub Release **[`v0.1-w14-baseline`](https://github.com/WarmyWind/YGOAI/releases/tag/v0.1-w14-baseline)** and follow **[`results/REPRODUCE.md`](results/REPRODUCE.md)** to verify SHA256 checksums and reproduce every evaluation metric.
+>
+> **Note on Copyrighted Game Assets**: This repository and its Releases contain **code, pure numerical tensors/IDs, and documentation only**—no compiled binaries and no copyrighted upstream `.lua` card scripts, artwork, or `cards.cdb` databases. Follow the upstream open-source `ygoenv` / OCGCore setup steps below to fetch them cleanly on Linux (Ubuntu 22.04+ / Cloud TPU VM).
 
 1. **Install Python & JAX/Flax/Optax**:
    ```bash
@@ -273,9 +288,18 @@ YGOAI/
    python3 tests/test_w15_redteam_invariants.py
    ```
 
-4. **Launch Multi-Chip Cloud TPU Training (`v5litepod-4`)**:
+4. **Run Single-GPU CUDA/JAX Training or Multi-Chip Cloud TPU Training**:
    ```bash
-   # Preview full CLI & GCS staging configuration without provisioning any TPU VM:
+   # Single-GPU NVIDIA CUDA/JAX training smoke test (measured 388.1 SPS on RTX 3090; see results/GPU_PILOT_PLAN.md):
+   cd scripts && python3 -u cleanba_p3_league.py \
+     --actor-device-ids 0 --learner-device-ids 0 \
+     --deck ../assets/deck_md_2026 --prior-file ../assets/embeddings/md_card_priors_bge_256.npz \
+     --checkpoint ../checkpoints/s4_d512_8l_w14_phaseC_ws16.flax_model \
+     --m1.num-layers 8 --m1.num-channels 512 --m1.critic-num-layers 4 --m1.stop-grad-obs-value \
+     --max-options 96 --max-cards 64 --n-history-actions 128 --local-num-envs 64 --num-steps 128 \
+     --num-minibatches 32 --grad-accum-steps 8 --update-epochs 1 --total-timesteps 131072
+
+   # Or preview multi-chip Cloud TPU (v5litepod-4) CLI & GCS staging without provisioning any TPU VM:
    python3 tools/gcp_tpu_worker.py \
      --project YOUR_GCP_PROJECT \
      --gcs-bucket YOUR_GCS_BUCKET \

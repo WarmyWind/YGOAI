@@ -31,6 +31,7 @@
 # Logs, telemetry, caches, and local experiment runs
 *.log
 *.jsonl
+!results/*.jsonl
 *.out
 *.err
 .gcs_push_cache*.json
