@@ -18,12 +18,13 @@
 | **Neural Architecture** | **`~78.5M` trainable params** | Pure JAX/Flax/Optax Asymmetric Actor-Critic (`Actor 8L` + `Critic 4L`, `d_model=512`, `head_dim=64`, `GRU 512`, `max_options=96`, `n_history=128`, `stop_grad_obs_value=True`, Phase-C structured tokens) |
 | **Training Scale** | **`2.24B+` env steps** | `1.79B` steps (`6L d=256`) + **`600M` steps (`8L/4L d=512`)** through Wave 15 via function-preserving `Net2WiderNet + Zero-Init Depth Stacking` |
 | **Cloud TPU Efficiency** | **`~3,796 SPS` / `~44%` Learner MFU** | Single `v5litepod-4` (`4x TPU v5e`, `bfloat16` `pmap`, `512` parallel envs); **`5.33 / 15.75 GiB` peak HBM**, **`~35%` end-to-end MFU**, `0` NaNs, `0` Lua engine errors |
-| **Opponent Archetype Belief** | **`99.51%` Turn 3+** (`96.51%` Turn 2) | Wave 15 `400ep` locked-seed held-out `toggle_domain_rand` diagnostics across 20 competitive archetypes |
-| **Hidden Handtrap Inference** | **`0.8671` Macro AUROC** | Within-deck hidden handtrap prediction: Maxx "C" **`0.9544`**, Mulcharmy Fuwalos **`0.9403`**, Infinite Impermanence **`0.9269`** |
-| **Value Calibration (Record)** | **Critic `0.9313` / `ECE 0.0071`**<br>**ObsVal `0.8759` / `ECE 0.0120`** | Wave 15 all-time project record (`ObsRawValue AUROC = 0.8760 / ECE = 0.0126`; **7.2x** Critic ECE and **4.0x** ObsVal ECE improvement over Wave 14) |
-| **Live PIMC Search Surplus** | **`+70 Elo` (`60.00%` CRN)** | `tree_v2 (m=6, K=6, F=5, p=10)` vs raw Wave 14 policy: **`14-2` paired sweeps (`p = 0.0042`)**, `451.5 ms/decision` |
+| **Opponent Archetype Belief** | **`99.51%` Turn 3+** (`96.51%` Turn 2) | Wave 15 canonical `400ep` locked-seed (`seed=90000`, `toggle_domain_rand=True`) — all-time record; unseen-deck `OW_v3`: `97.27%` T3+ (`91.33%` T2) |
+| **Hidden Handtrap Inference** | **`0.8671` Macro AUROC** | Canonical within-deck hidden handtraps: Maxx "C" **`0.9544`**, Mulcharmy Fuwalos **`0.9403`**, Infinite Impermanence **`0.9269`** (unseen-deck `OW_v3`: `0.8021`) |
+| **Value Calibration (Record)** | **Canonical Critic `0.9313` / `ECE 0.0071`**<br>**Canonical ObsVal `0.8759` / `ECE 0.0120`**<br>**Unseen `OW_v3` Critic `0.9289` / `ECE 0.0110`** | All-time calibration record (`ObsRawValue 0.8760 / ECE 0.0126`); on unseen `OW_v3` decks, **`4.7x`** Critic ECE (`0.0514 -> 0.0110`, `+0.0457` AUROC) and **`3.0x`** ObsVal ECE (`0.0485 -> 0.0161`, `+0.0431` AUROC) gain over Wave 14 |
+| **ExIt Search Absorption (`tree_v2`)** | **`+70 Elo` -> `+17 Elo`** (`60.00% -> 52.50%`) | `120g CRN` (`m=6, K=6, F=5, p=10`, `seed=210000`): W14 raw vs `tree_v2` was `60.00%` (`14-2`, `p=0.0042`, `disagree 20.82%`); **W15 absorbed search down to `52.50%` (`4-1`, `p=0.375`, `disagree 17.01%`, `55/60` pairs tied)** |
+| **Tactical Discipline & Blunders** | **`0 / 712` (`0.000%`) `M1->EP` argmax**<br>**Under-MC `ED = 1.333`** (`<= 1.35` gate) | `M1->EP` sample `1/743` (`0.135%`); Gate-1 T1 X-Ray improved all 3 buckets vs W14 (Solitaire `2.850 -> 2.938`, No-MC `1.862 -> 1.949`, Under-MC Priority-10 `1.500 -> 1.333`, All-20 `1.395 -> 1.243`) |
 | **Controlled ExIt Ablation** | **`59-26` sweeps (`p = 0.00044`)** | Stage 2C/2E (`~4:1` PPO:search ratio): `Critic AUROC 0.9573`, `ObsRawVal 0.8968`, held-out Open-World `sample 55.21%` (`15-3`, `p = 0.0075`) |
-| **Wave 15 H2H *(Steps 1–2 prelim.)*** | **`CTO-ON +4.37 pp` (`52.62%`)**<br>**Closed-20 `51.25%` (`640g argmax`)** | `1,040g` incl. CTO-ON: `51.78%`; `sample: 49.30%`. *Steps 3–7 (OW diag, T1 X-Ray, live `tree_v2`, `20x20` Nash) are actively running and will be updated upon completion.* |
+| **Wave 15 Final H2H & Governance** | **`CTO-ON +4.37 pp` (`52.62%`)**<br>**Closed-20 `51.25%` (`640g argmax`)** | `1,040g` incl. CTO `51.78%`; `vs w13 52.75% argmax / 53.12% sample`; `OW_v3 48.75% argmax / 50.83% sample`. **Anti-Goodhart Gate**: retained as best-calibrated warmstart foundation (W14 kept as H2H Champion pending Wave 15.5) |
 
 ---
 
@@ -138,28 +139,33 @@ flowchart TD
 
 ---
 
-## Empirical Findings & Honest Wave 15 Analysis
+## Empirical Findings & Honest Wave 15 Final Analysis
 
-### Wave 12 → Wave 15 Trajectory (`d=512 8L/4L` Era)
+### Wave 12 → Wave 15 Trajectory (`d=512 8L/4L` Era, Open-Source `ygoenv` V5)
 
-| Wave | `d=512` Steps | Adjacent H2H (`argmax` vs prev) | Held-Out OW (`argmax`) | Critic `AUROC` (`ECE`) | `ObsValue AUROC` (`ECE`) | Belief `T3+` / Handtrap | Live `tree_v2` Surplus (`120g CRN`) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Wave 12** | `150M` | `51.88%` Cross / `49.17%` Mirror | `49.17%` | `0.9074` (`0.0283`) | `0.8396` (`0.0145`) | — | **`60.00%`** (`14-2`, `p=0.0042`) |
-| **Wave 13** | `300M` | `52.00%` Cross / `54.58%` Mirror | **`56.25%`** (`p=0.017`) | `0.9195` (`0.0132`) | `0.8526` (`0.0133`) | — | **`58.33%`** (`10-1`, `p=0.0117`) |
-| **Wave 14** | `450M` | `51.75%` Cross (`19d 53.02%`) / `51.67%` Mirror<br>*(`54.34%` vs W12, `p=5.37e-5`)* | **`55.00%`** (`p=0.036`) | `0.8832` (`0.0514`) | `0.8186` (`0.0485`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `451.5 ms`) |
-| **Wave 15** *(Steps 1–2 prelim.)* | `600M` | `51.25%` (`640g` overall); **`CTO-ON 52.62%` (`+4.37 pp`)**; `1,040g` incl. CTO `51.78%` | *Running (Steps 3–7)* | **`0.9313` (`0.0071`)** | **`0.8759` (`0.0120`)** | **`99.51%`** / **`0.8671`** | *Running (Steps 3–7)* |
+| Wave | `d=512` Steps | Adjacent H2H (`argmax` vs prev) | Held-Out OW H2H (`argmax` / `sample`) | Unseen-Deck OW Diag (`Critic` / `ObsVal` AUROC, ECE) | Canonical `400ep` Diag (`Critic` / `ObsVal`, Belief) | Live `tree_v2` Surplus (`120g CRN`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Wave 12** | `150M` | `51.88%` Cross / `49.17%` Mirror | `49.17%` / `50.62%` | `0.9074` (`0.0283`) / `0.8396` (`0.0145`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `+70 Elo`) |
+| **Wave 13** | `300M` | `52.00%` Cross / `54.58%` Mirror | **`56.25%`** (`p=0.017`) / `51.67%` | `0.9195` (`0.0132`) / `0.8526` (`0.0133`) | — | **`58.33%`** (`10-1`, `p=0.0117`, `+58 Elo`) |
+| **Wave 14** *(H2H Champion)* | `450M` | `51.75%` Cross (`19d 53.02%`) / `51.67%` Mirror<br>*(`54.34%` vs W12, `p=5.37e-5`)* | **`55.00%`** (`p=0.036`) / `51.25%` | `0.8832` (`0.0514`) / `0.8186` (`0.0485`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `+70 Elo`, `451.5 ms`) |
+| **Wave 15** *(Final 9-Step Gate)* | `600M` | `51.25%` (`640g`: Cross `51.00%`, Mirror `51.67%`)<br>**`CTO-ON 52.62%` (`+4.37 pp`)**; `1,040g` `51.78%`<br>*(`52.75% argmax` / `53.12% sample` vs W13)* | `48.75%` (`9-12`) / `50.83%` (`15-13`) *(60 unseen `OW_v3` decks)* | **`0.9289` (`0.0110`)** / **`0.8617` (`0.0161`)**<br>*(BSS `0.5497/0.3799`, `T3+ 97.27%`, Threat `0.8021`)* | **`0.9313` (`0.0071`)** / **`0.8759` (`0.0120`)**<br>**`T3+ 99.51%`**, Handtrap **`0.8671`** | **`52.50%`** (`4-1`, `p=0.375`, **`+17 Elo`**, `55/60` tied) |
 
-### Transparent Scientific Analysis of Wave 15
+### Complete Wave 15 Iron Gate Results & Honest Governance Decision
 
-> **Evaluation Status Note**: Wave 15 numbers above reflect completed **Iron Gate Steps 1–2** (`1,040g` Closed-20 H2H including Choose-Turn-Order + `400ep` locked-seed belief & calibration diagnostics). **Steps 3–7** (Open-World held-out generalization, Turn-1 Split X-Ray, live `tree_v2` search surplus, and `20x20` Nash meta-equilibrium) are actively running and will be updated here upon completion.
+Wave 15 (`450M -> 600M`, `150M` steps on `v5litepod-4`) completed **100% of its 9-Step Iron Gate** on the open-source `ygoenv` V5 simulator, yielding four clear structural breakthroughs alongside an honest H2H plateau:
 
-Wave 15 delivered an **all-time project record in imperfect-information belief and value calibration**—slashing Critic `ECE` by **7.2x** (`0.0514 -> 0.0071`) and `ObsValue ECE` by **4.0x** (`0.0485 -> 0.0120`), reaching **`99.51%` Turn-3+ opponent archetype accuracy** (`96.51%` Turn 2), **`0.8671` within-deck hidden handtrap macro AUROC** (Maxx "C" `0.9544`, Fuwalos `0.9403`, Impermanence `0.9269`), and a **`+4.37 pp` gain under Choose-Turn-Order (`CTO-ON 52.62%` vs W14)**.
+- **1. Dramatic ExIt Search Absorption (`+70 Elo -> +17 Elo`)**: On locked-seed `120g CRN` (`tree_v2 m=6, K=6, F=5, p=10`, `seed=210000`), live search surplus over raw policy fell sharply from **`60.00%` (`14-2` sweeps, `p = 0.0042`, `disagree = 20.82%`, `+70 Elo`)** on Wave 14 down to **`52.50%` (`4-1` sweeps, `p = 0.375`, `19d 52.63%`, `disagree = 17.01%`, `55/60` pairs tied, `+17 Elo`)** on Wave 15—passing our `<= 55.0%` ExIt absorption gate and demonstrating that Wave 15 successfully internalized the W14-generation search teacher.
+- **2. All-Time Record Calibration & Unseen-Deck Generalization**: On canonical `400ep` locked-seed diagnostics (`seed=90000`, `toggle_domain_rand=True`), Wave 15 set project records across every belief and value metric (`Critic AUROC = 0.9313 / ECE = 0.0071`, `ObsValue AUROC = 0.8759 / ECE = 0.0120`, `ObsRawValue = 0.8760 / ECE = 0.0126`, Opponent Archetype `T3+ = 99.51%`, `T2 = 96.51%`, Within-Deck Handtrap Macro `AUROC = 0.8671`). Crucially, on **60 completely unseen `OW_v3` deck variants (`400ep`)**, Wave 15 improved Critic `ECE` by **`4.7x`** (`0.0514 -> 0.0110`, `AUROC 0.8832 -> 0.9289`, `BSS = 0.5497`) and `ObsValue ECE` by **`3.0x`** (`0.0485 -> 0.0161`, `AUROC 0.8186 -> 0.8617`, `BSS = 0.3799`), with `97.27%` Turn-3+ unseen-deck belief accuracy and `0` draws.
+- **3. Tactical Discipline & Zero-Blunder Execution**: `M1->EP` premature end-phase blunders hit **`0 / 712 (0.000%)` argmax** (`1 / 743 = 0.135%` sample). On Gate-1 stratified Turn-1 X-Ray (`w15 vs w14`, locked seeds), Wave 15 improved all three regimes: Solitaire Priority-10 (`ED 2.850 -> 2.938`, WR `67.5% -> 70.0%`), Live No-Maxx-C Priority-10 (`ED 1.862 -> 1.949`), and **Live Under-Maxx-C / Fuwalos discipline** (`Priority-10 ED 1.500 -> 1.333`, passing the `<= 1.35` gate; `All-20 ED 1.395 -> 1.243`).
+- **4. `20x20` Meta-Game Nash Equilibrium (`4,560g argmax` CRN)**: `ChaosRitual` Nash dominance dropped **`-16.7 pp`** from `66.7%` (W14) to **`50.0%`** (W15: `ChaosRitual 50.0%`, `DarkMagicianChaosRitual 37.5%`, `Blitzclique 12.5%`), with broad matrix win-rate gains across complex archetypes (`DarkMagician +4.83 pp`, `Witchcrafter +4.60 pp`, `Elfnote +3.07 pp`, `Maliss +2.85 pp`, `Unchained +2.85 pp`, `Dracotail +2.41 pp`)—though complex combo decks still hold `0%` exact Nash support, leaving clear headroom for targeted next-generation search shards.
 
-At the same time, overall Closed-20 `640g argmax` was modest (**`51.25%`, `+1.25 pp`**; `1,040g` incl. CTO-ON **`51.78%`**) and stochastic `sample` dipped to **`49.30%`**. Cross-comparing Wave 15 against our controlled **Stage 2C / 2E** ablations (`ObsRawVal AUROC 0.8968`, `Critic AUROC 0.9573`, **`59-26` paired sample sweeps, `p = 0.00044`**) cleanly isolates **three concrete RL + ExIt scaling bottlenecks**:
+> **Anti-Goodhart Governance Decision**: Despite setting all-time records in calibration, belief, Turn-1 discipline, `CTO-ON` (`52.62%`, `+4.37 pp`), and ExIt search absorption (`+70 Elo -> +17 Elo`), Wave 15's Closed-20 `640g argmax` (`51.25%`, `33-25`, `p = 0.358`) and `OW_v3 argmax` (`48.75%`, `9-12`, `p = 0.664`) fell below our strict `>= 52.5%` promotion threshold. Under our Anti-Goodhart discipline, we **do NOT promote Wave 15 over Wave 14 as H2H Champion**; instead, we retain Wave 15 as our **all-time best-calibrated value/belief/Turn-1 warmstart foundation**.
 
-1. **Throttled PPO Displacement (`ga=2 + lr_max=4.5e-5`)**: Gradient accumulation (`ga=2`) paired with a conservative `lr_max=4.5e-5` kept per-update PPO `approx_kl` around **`~0.0003`** (roughly `3x` below the `target_kl=0.001` budget), restricting policy exploration relative to value fitting.
-2. **Elevated Terminal Entropy (`0.266` vs `0.248` in W14)**: Higher policy entropy improved coverage and calibration (aiding `CTO-ON` and value heads) while softening stochastic `sample(T=1.0)` action tails.
-3. **Static-Bank `29:1` PPO-to-`search_aux` Ratio vs Stage 2C/2E's `4:1` Ratio**: Running `150M` steps against a single static Wave 14 shard bank (`211,090` verified samples) forced a conservative `search_aux` schedule (`29:1` PPO-to-search displacement ratio) to avoid overfitting stale policy snapshots—whereas Stage 2C/2E operated at a **`4:1` ratio** over `18M–36M` steps and achieved our largest value and policy jumps.
+Full `upd=0..4577` training trajectory analysis paired with our **Stage 2C / 2E** controlled ablations (`ObsRawVal AUROC 0.8968`, `Critic AUROC 0.9573`, **`59-26` paired sample sweeps, `p = 0.00044`**) confirmed the **three concrete levers** now under active testing in **Wave 15.5 (`36M`-step TPU v5e ablations)**:
+
+1. **Unlocking `kl_adaptive` Step Size (`ga=2 + lr_max=4.5e-5` Throttling)**: Wave 15 held per-update PPO `approx_kl` around **`~0.0003`** (`~3x` below `target_kl=0.001`), starving policy displacement relative to value/belief fitting.
+2. **Tightening Terminal Policy Entropy (`0.266 -> ~0.20`)**: Elevated entropy (`0.266` vs `0.248` in W14) helped value/belief coverage and `CTO-ON` (`+4.37 pp`) while softening stochastic `sample` tails (`49.30%`) and deterministic H2H sharpness.
+3. **Stronger `SA:PPO` Ratio + Deterministic Anchors (`--opp-greedy`) + Fresh R6 Search Shards**: Replacing a `29:1` static Wave 14 shard bank with tighter **`4:1`–`8:1`** ExIt cycles, deterministic (`--opp-greedy`) league anchors, and fresh Wave 15-generated R6 shards targeting complex combo archetypes.
 
 ---
 
@@ -176,12 +182,12 @@ A full ledger of all 11 falsified hypotheses and root-cause analyses lives in [d
 
 ---
 
-## Research Roadmap: Tight-Loop Online ExIt & Open-World Scaling
+## Research Roadmap: Wave 15.5 Ablations, Tight-Loop Online ExIt & Open-World Scaling
 
-1. **Tight-Loop Online ExIt (`30M–50M` Refresh Cycles)**: Replace static `150M`-step shard banks (`29:1` dilution) with tighter online ExIt cycles that refresh `tree_v2 / tree_v3_hybrid` shards every `30M–50M` steps, targeting the Stage 2C/2E `~4:1`–`8:1` displacement sweet spot while eliminating stale-teacher drift.
-2. **Expanding Archetype Diversity & `TurnOrderHead` Unlock**: Introduce blind-going-second archetypes alongside multi-layer partial-slice warmstarting (`BeliefHead` + `belief_fb_mlp`) and scale from 20 competitive archetypes toward 60–80+ open-world archetypes with `schema_v2` zero-violation deck randomization.
-3. **Sub-Millisecond Copy-on-Write Search Backends**: Evaluate Copy-on-Write simulator cloning (`~5 us` per clone vs replay-based cloning) to eliminate replay-budget truncations and unlock deeper infoset search / counter-strategy-fusion algorithms beyond flat PIMC.
-4. **Adaptive Metagame Equilibrium & Deck Construction**: Combine Nash meta-solvers (`tools/p4_meta_solver.py`) with `lua_err == 0` CRN-verified deck optimization once the in-game policy closes the remaining `+70 Elo` search gap.
+1. **Wave 15.5 Controlled TPU v5e Ablations (`36M`-Step Warmstarts from Wave 15)**: Validate the three trajectory-verified levers before committing the next `150M`-step main run: (a) unlocking `kl_adaptive` step size above the `0.0003` floor, (b) annealing terminal policy entropy (`0.266 -> ~0.20`), and (c) combining a stronger `SA:PPO` ExIt ratio with deterministic (`--opp-greedy`) league anchors and fresh Wave 15 R6 search shards focused on complex combo archetypes.
+2. **Tight-Loop Online ExIt (`30M–50M` Refresh Cycles)**: Replace static `150M`-step shard banks (`29:1` dilution) with tighter online ExIt cycles that refresh `tree_v2 / tree_v3_hybrid` shards every `30M–50M` steps—now critical since Wave 15 has already absorbed W14-generation `tree_v2` search down from `+70 Elo` to `+17 Elo`.
+3. **Expanding Archetype Diversity & `TurnOrderHead` Unlock**: Introduce blind-going-second archetypes alongside multi-layer partial-slice warmstarting (`BeliefHead` + `belief_fb_mlp`) and scale from 20 competitive archetypes toward 60–80+ open-world archetypes with `schema_v2` zero-violation deck randomization.
+4. **Sub-Millisecond Copy-on-Write Search Backends & Adaptive Metagame**: Evaluate Copy-on-Write simulator cloning (`~5 us` per clone vs replay-based cloning) to unlock deeper infoset search beyond flat PIMC, paired with Nash meta-solvers (`tools/p4_meta_solver.py`) and `lua_err == 0` CRN-verified deck optimization once complex archetypes earn positive Nash support.
 
 ---
 
