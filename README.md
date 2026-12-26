@@ -1,0 +1,289 @@
+# YGOAI: TPU-Scale Imperfect-Information RL, Belief Modeling & PIMC Search for Modern TCGs
+
+[![JAX / Flax / Optax](https://img.shields.io/badge/Framework-JAX%20%7C%20Flax%20%7C%20Optax-blue.svg)](https://github.com/google/jax)
+[![Cloud TPU v5e](https://img.shields.io/badge/Hardware-Cloud%20TPU%20v5e%20%28v5litepod--4%29-4285F4.svg)](https://cloud.google.com/tpu)
+[![Simulator](https://img.shields.io/badge/Simulator-Open--Source%20ygoenv%20%2F%20OCGCore-green.svg)](#repository-structure--open-source-reproduction)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> **TL;DR** — **YGOAI** is an open-source academic reinforcement learning system written in pure **JAX / Flax / Optax** for mastering **modern competitive trading card games (Yu-Gi-Oh!)** inside the open-source C++ `ygoenv` / OCGCore simulator. In the research tradition of OpenSpiel, Hanabi, Poker (Pluribus), and Stratego (DeepNash), we combine an **asymmetric Transformer + GRU Actor-Critic (`8L/4L, d=512, ~78.5M` trainable parameters)**, **R-NaD + MMD-KL self-play league training**, **calibrated hidden-information belief modeling**, and **Perfect-Information Monte Carlo (PIMC) determinized tree search + Expert Iteration (ExIt)** scaled across **`2.24B+` environment steps** on **Cloud TPU v5e (`~3,796 SPS`, `~44%` learner MFU, `5.33 GiB` HBM)**.
+
+---
+
+## At-a-Glance Verified Metrics
+
+*All metrics below are measured strictly inside the open-source `ygoenv` simulator (`YGOPro-v1`) using locked seeds, Common Random Numbers (CRN), and zero-leak partial-observability evaluation.*
+
+| Dimension | Verified Result | Details / Evaluation Protocol |
+| --- | --- | --- |
+| **Neural Architecture** | **`~78.5M` trainable params** | Pure JAX/Flax/Optax Asymmetric Actor-Critic (`Actor 8L` + `Critic 4L`, `d_model=512`, `head_dim=64`, `GRU 512`, `max_options=96`, `n_history=128`, `stop_grad_obs_value=True`, Phase-C structured tokens) |
+| **Training Scale** | **`2.24B+` env steps** | `1.79B` steps (`6L d=256`) + **`600M` steps (`8L/4L d=512`)** through Wave 15 via function-preserving `Net2WiderNet + Zero-Init Depth Stacking` |
+| **Cloud TPU Efficiency** | **`~3,796 SPS` / `~44%` Learner MFU** | Single `v5litepod-4` (`4x TPU v5e`, `bfloat16` `pmap`, `512` parallel envs); **`5.33 / 15.75 GiB` peak HBM**, **`~35%` end-to-end MFU**, `0` NaNs, `0` Lua engine errors |
+| **Opponent Archetype Belief** | **`99.51%` Turn 3+** (`96.51%` Turn 2) | Wave 15 `400ep` locked-seed held-out `toggle_domain_rand` diagnostics across 20 competitive archetypes |
+| **Hidden Handtrap Inference** | **`0.8671` Macro AUROC** | Within-deck hidden handtrap prediction: Maxx "C" **`0.9544`**, Mulcharmy Fuwalos **`0.9403`**, Infinite Impermanence **`0.9269`** |
+| **Value Calibration (Record)** | **Critic `0.9313` / `ECE 0.0071`**<br>**ObsVal `0.8759` / `ECE 0.0120`** | Wave 15 all-time project record (`ObsRawValue AUROC = 0.8760 / ECE = 0.0126`; **7.2x** Critic ECE and **4.0x** ObsVal ECE improvement over Wave 14) |
+| **Live PIMC Search Surplus** | **`+70 Elo` (`60.00%` CRN)** | `tree_v2 (m=6, K=6, F=5, p=10)` vs raw Wave 14 policy: **`14-2` paired sweeps (`p = 0.0042`)**, `451.5 ms/decision` |
+| **Controlled ExIt Ablation** | **`59-26` sweeps (`p = 0.00044`)** | Stage 2C/2E (`~4:1` PPO:search ratio): `Critic AUROC 0.9573`, `ObsRawVal 0.8968`, held-out Open-World `sample 55.21%` (`15-3`, `p = 0.0075`) |
+| **Wave 15 H2H *(Steps 1–2 prelim.)*** | **`CTO-ON +4.37 pp` (`52.62%`)**<br>**Closed-20 `51.25%` (`640g argmax`)** | `1,040g` incl. CTO-ON: `51.78%`; `sample: 49.30%`. *Steps 3–7 (OW diag, T1 X-Ray, live `tree_v2`, `20x20` Nash) are actively running and will be updated upon completion.* |
+
+---
+
+## Why Modern TCGs Matter for Imperfect-Information RL
+
+Classic game-AI benchmarks each isolate a subset of strategic reasoning: Go and Chess feature deep combinatorial tactics under **perfect information**; No-Limit Poker features **imperfect information** over compact action spaces; Stratego introduces large hidden deployment spaces with relatively homogeneous piece rules.
+
+Modern competitive Yu-Gi-Oh! combines all of these challenges simultaneously inside a single deterministic rule engine (OCGCore):
+
+- **Extreme Hidden Information & Dynamic Deduction**: Each player draws from a 40–60 card main deck plus a 15-card extra deck chosen from `>12,000` unique cards. Unlike Poker's static 52-card deck, even the *composition* of the opponent's deck is initially unknown and must be inferred online from revealed cards, play patterns, and observable priority-window cues.
+- **Deep Combinatorial Action & Chain Stacks**: A single Turn 1 can span `30–80+` sequential decisions with up to `96` simultaneous legal actions, nested LIFO reactive chain stacks (where either player can interrupt any effect from hand), and hard once-per-turn / zone-placement / negation constraints.
+- **High-Variance Risk-Reward Stopping Problems**: Draw-punishing handtraps (e.g., Maxx "C" and Mulcharmy Fuwalos) turn Turn 1 combo execution into an asymmetric stopping problem: over-extending hands the opponent lethal card advantage, while stopping too early leaves a vulnerable board.
+- **Non-Transitive Metagames**: 20+ distinct archetypes form cyclic rock-paper-scissors matchups (`20x20` payoff matrices) where pure self-play without equilibrium regularization (R-NaD / MMD-KL / League) cycles or collapses.
+
+---
+
+## System Architecture & Cloud TPU Engineering
+
+### 1. Asymmetric Actor-Critic with Structured Tokens & Calibrated Belief Feedback
+
+During training, the Critic observes privileged hidden state (`oppo_info=True`, including the opponent's hidden hand and top-`k` deck ordering) to provide low-variance advantage estimates, while the Actor strictly receives zero-leak partial observations enforced by bit-exact Privileged-to-Imperfect Equivalence (PTIE) masking tests (`tests/test_engine_audit_fixes.py`).
+
+```mermaid
+flowchart LR
+    subgraph OBS["Structured Observations (ygoenv V5)"]
+        C["128 Card Slots (41B cards_ + 16B card_ext_)"]
+        G["Global & Dynamic State (23B global_ + 48B dyn_)"]
+        A["96 Legal Actions (12B actions_)"]
+        H["128 Public History Events (14B h_actions_)"]
+    end
+
+    subgraph ENC["Shared Factorized Encoder (d=512, bfloat16)"]
+        CE["Frozen Text Prior Embed_0 + Learnable Adapter_0"]
+        PC["Phase-C Zero-Init Residual Gates"]
+        TX["Transformer Card/History Self-Attention"]
+    end
+
+    subgraph ACT["Actor Backbone (8L d=512 + GRU 512, Partial Obs)"]
+        AX["Action-to-Field Cross-Attn + Local Rel Emb"]
+        GRU["Recurrent GRU State (512d)"]
+        BEL["BeliefHead (Archetype + Within-Deck Handtraps)"]
+        FILM["Stop-Grad FiLM Belief Feedback"]
+        PI["Policy Logits (96 options)"]
+        OV["Stop-Grad ObsValue + ObsRawValue Heads"]
+    end
+
+    subgraph CRIT["Privileged Critic (4L d=512, Train-Only)"]
+        PRIV["Unmasked Opponent Hand + Top-K Deck Tokens"]
+        VHEAD["HL-Gauss Distributional Value + Raw Win Prob"]
+    end
+
+    C --> CE --> PC --> TX
+    G --> PC
+    H --> TX
+    TX --> AX
+    A --> AX
+    AX --> GRU
+    GRU --> BEL
+    BEL -->|"stop_gradient"| FILM
+    FILM --> PI
+    GRU --> PI
+    GRU -->|"stop_gradient"| OV
+    TX --> PRIV --> VHEAD
+```
+
+Key architectural choices proven via ablation:
+
+- **Function-Preserving Scaling (`tools/net2wider_d256_to_d512.py`)**: Scaling directly from `6L d=256` (`1.79B` steps) to `8L/4L d=512` (`78.46M` trainable params) via **Net2WiderNet + Zero-Init Depth Stacking** preserves card-semantic alignment in `CardLookup/Adapter_0`. By contrast, training a randomly initialized `d=512` network via DAgger collapsed to **`46.25%`** against the smaller `6L` teacher.
+- **Mandatory `stop_grad_obs_value=True`**: Decoupling `ObsValueHead` and `ObsRawValueHead` gradients from the shared Actor backbone prevents noisy partial-observation value targets from corrupting policy representations (removing `stop_grad` dropped H2H to `48.12%` and under-Maxx-C play by `-10.1 pp`).
+- **Phase-C Structured Tokens (`ygoenv/ygoenv/ygopro/phase_c_obs.h`)**: `16B` per-card extensions (`card_ext_`: once-per-turn usage masks, chain membership, negation/targeting/attack flags) and `48B` dynamic globals (`dyn_`: column-level Impermanence locks, lingering handtrap flags, chain stack tracking, and priority-window flash cues under domain randomization).
+- **TPU MXU & HBM Engineering**:
+  - Pure JAX/Flax/Optax `pmap` across `4x TPU v5e` (`v5litepod-4`) in `bfloat16` compute with `fp32` master weights and optimizer states.
+  - Card slot dimension padded to `128` (`max_cards=64` per side) for optimal TPU MXU tiling.
+  - Achieved **`~3,796 SPS`**, **`5.33 GiB` peak HBM / `15.75 GiB`**, **`~44%` learner MFU / `~35%` end-to-end MFU**, and zero NaNs across `150M`-step waves.
+
+### 2. Cloud TPU Self-Play League + PIMC Determinized Tree Search ExIt Loop
+
+```mermaid
+flowchart TD
+    subgraph SIM["C++ ygoenv V5 Parallel EnvPool (512 Envs, Core Guard V4)"]
+        ENV["OCGCore + Lua Bytecode Cache + CRN Paired Deals"]
+    end
+
+    subgraph TPU["Cloud TPU v5e Learner (4-Chip pmap, bfloat16)"]
+        PPO["On-Policy PPO + UPGO + HL-Gauss Critic"]
+        REG["Hybrid R-NaD + MMD-KL Regularization vs Frozen Anchors"]
+        SA["Stratified Sharpened KL Search Aux (post-Adam s_vc scaling)"]
+    end
+
+    subgraph SEARCH["Offline / Async PIMC Tree Search (YGOSearchSession)"]
+        BELW["Hypergeometric BeliefWorldSampler (K=6 worlds)"]
+        TREE["tree_v2 / tree_v3_hybrid (m=6, F=5, p=10, clone_branches)"]
+        AUDIT["Deep Shard Audit (0 dupes, 0 NaN, r(v,z)=0.717)"]
+    end
+
+    subgraph GATE["Iron Gate Evaluation & Nash Meta-Analysis"]
+        EVAL["Closed-20 H2H + Held-Out OW + 400ep Calibration + 20x20 Nash"]
+    end
+
+    ENV -->|"Trajectories (3,796 SPS)"| PPO
+    PPO --> REG
+    REG -->|"Updated Policy"| ENV
+    REG -->|"Champion Checkpoint"| BELW
+    BELW --> TREE --> AUDIT
+    AUDIT -->|"211k Verified 512d Shards"| SA
+    SA --> REG
+    REG --> EVAL
+```
+
+- **Hardened C++ Simulator (`ygoenv` V5)**: Built atop open-source `ygopro-core` and `envpool`, extended with **Core Guard V4** (`patch_ocgcore.py`: `100M` Lua instruction budget, `4M` group cap, compiled Lua bytecode caching -> `0` hangs and `0` Lua errors across `150M` steps), **Common Random Numbers (CRN)** paired deal seeding, and **`YGOSearchSession.clone_branches()`** (`search_session.h`) for bit-exact multi-ply tree branching without unsafe post-JAX `fork()`.
+- **PIMC Determinized Tree Search (`ygoai/rl/jax/search_p3.py`)**: Samples `K=6` consistent hidden opponent hands/decks from the policy's calibrated hypergeometric-centered `BeliefWorldSampler`, expands `m=6` top root candidates (explicitly safeguarding `End Phase / Cancel` candidates under Maxx "C" with turn-boundary horizon alignment), evaluates depth-`p=10` rollouts under fixed pessimism (`opp_pessimism=0.50`), and logs unbiased full-game shards (`0` outcome filtering to prevent survivor bias).
+
+---
+
+## Empirical Findings & Honest Wave 15 Analysis
+
+### Wave 12 → Wave 15 Trajectory (`d=512 8L/4L` Era)
+
+| Wave | `d=512` Steps | Adjacent H2H (`argmax` vs prev) | Held-Out OW (`argmax`) | Critic `AUROC` (`ECE`) | `ObsValue AUROC` (`ECE`) | Belief `T3+` / Handtrap | Live `tree_v2` Surplus (`120g CRN`) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Wave 12** | `150M` | `51.88%` Cross / `49.17%` Mirror | `49.17%` | `0.9074` (`0.0283`) | `0.8396` (`0.0145`) | — | **`60.00%`** (`14-2`, `p=0.0042`) |
+| **Wave 13** | `300M` | `52.00%` Cross / `54.58%` Mirror | **`56.25%`** (`p=0.017`) | `0.9195` (`0.0132`) | `0.8526` (`0.0133`) | — | **`58.33%`** (`10-1`, `p=0.0117`) |
+| **Wave 14** | `450M` | `51.75%` Cross (`19d 53.02%`) / `51.67%` Mirror<br>*(`54.34%` vs W12, `p=5.37e-5`)* | **`55.00%`** (`p=0.036`) | `0.8832` (`0.0514`) | `0.8186` (`0.0485`) | — | **`60.00%`** (`14-2`, `p=0.0042`, `451.5 ms`) |
+| **Wave 15** *(Steps 1–2 prelim.)* | `600M` | `51.25%` (`640g` overall); **`CTO-ON 52.62%` (`+4.37 pp`)**; `1,040g` incl. CTO `51.78%` | *Running (Steps 3–7)* | **`0.9313` (`0.0071`)** | **`0.8759` (`0.0120`)** | **`99.51%`** / **`0.8671`** | *Running (Steps 3–7)* |
+
+### Transparent Scientific Analysis of Wave 15
+
+> **Evaluation Status Note**: Wave 15 numbers above reflect completed **Iron Gate Steps 1–2** (`1,040g` Closed-20 H2H including Choose-Turn-Order + `400ep` locked-seed belief & calibration diagnostics). **Steps 3–7** (Open-World held-out generalization, Turn-1 Split X-Ray, live `tree_v2` search surplus, and `20x20` Nash meta-equilibrium) are actively running and will be updated here upon completion.
+
+Wave 15 delivered an **all-time project record in imperfect-information belief and value calibration**—slashing Critic `ECE` by **7.2x** (`0.0514 -> 0.0071`) and `ObsValue ECE` by **4.0x** (`0.0485 -> 0.0120`), reaching **`99.51%` Turn-3+ opponent archetype accuracy** (`96.51%` Turn 2), **`0.8671` within-deck hidden handtrap macro AUROC** (Maxx "C" `0.9544`, Fuwalos `0.9403`, Impermanence `0.9269`), and a **`+4.37 pp` gain under Choose-Turn-Order (`CTO-ON 52.62%` vs W14)**.
+
+At the same time, overall Closed-20 `640g argmax` was modest (**`51.25%`, `+1.25 pp`**; `1,040g` incl. CTO-ON **`51.78%`**) and stochastic `sample` dipped to **`49.30%`**. Cross-comparing Wave 15 against our controlled **Stage 2C / 2E** ablations (`ObsRawVal AUROC 0.8968`, `Critic AUROC 0.9573`, **`59-26` paired sample sweeps, `p = 0.00044`**) cleanly isolates **three concrete RL + ExIt scaling bottlenecks**:
+
+1. **Throttled PPO Displacement (`ga=2 + lr_max=4.5e-5`)**: Gradient accumulation (`ga=2`) paired with a conservative `lr_max=4.5e-5` kept per-update PPO `approx_kl` around **`~0.0003`** (roughly `3x` below the `target_kl=0.001` budget), restricting policy exploration relative to value fitting.
+2. **Elevated Terminal Entropy (`0.266` vs `0.248` in W14)**: Higher policy entropy improved coverage and calibration (aiding `CTO-ON` and value heads) while softening stochastic `sample(T=1.0)` action tails.
+3. **Static-Bank `29:1` PPO-to-`search_aux` Ratio vs Stage 2C/2E's `4:1` Ratio**: Running `150M` steps against a single static Wave 14 shard bank (`211,090` verified samples) forced a conservative `search_aux` schedule (`29:1` PPO-to-search displacement ratio) to avoid overfitting stale policy snapshots—whereas Stage 2C/2E operated at a **`4:1` ratio** over `18M–36M` steps and achieved our largest value and policy jumps.
+
+---
+
+## Hard-Won Engineering Lessons & Negative Results
+
+A full ledger of all 11 falsified hypotheses and root-cause analyses lives in [docs/EXPERIMENT_LOG.md](docs/EXPERIMENT_LOG.md). Highlights that frequently bite large-scale RL / ExIt pipelines:
+
+- **Blindfolded Zero-Mask ExIt Bug**: `YGOSearchSession` (`oppo_info=False`) exports an all-zero `mask_` tensor because hidden cards are already stripped in C++. Passing those shards to the Actor with `info_mask=True` silently zeroed out all 128 card tokens during distillation, capping `search_aux_agree` at `~0.51` instead of `~0.79`. Fixed with an explicit all-zero mask guard and automated invariant test.
+- **Stratified Reweighting Index Bug (`global_[:, 6]` vs `global_[:, 7]`)**: Reading `is_first` (`[:, 6]`) instead of `is_my_turn` (`[:, 7]`) inverted stratification weights across `45.26%` (`95,530 / 211,090`) of search shards, suppressing opponent-turn defensive states by `3.55x`. Caught by an independent read-only audit before Wave 15 and locked in `tests/test_w15_redteam_invariants.py`.
+- **Adam Scale Invariance on `stop_grad` Value Heads**: Putting a scalar loss coefficient `s_vc=0.25` inside a dedicated Adam optimizer for `stop_gradient`-decoupled value heads cancels out (`grad * 0.25 / (|grad| * 0.25) = 1.0`), updating value heads at `4x` the intended rate. Fixed via post-Adam `optax.masked(optax.scale(s_vc), _is_actor_ov_leaf)`.
+- **Pure Offline BC Destroys PPO Sharpness**: Soft KL distillation (`temp=1.0, ls=0.03`) toward high-entropy `pi_search` (`H ≈ 0.55`) flattened the sharp PPO policy (`H ≈ 0.25`), crashing held-out Open-World `sample` win rate to **`39.58%` (`p = 2.2e-5`)**. Online PPO interleaved with sharpened `search_aux` (`temp=0.35, ls=0.0`) is strictly necessary to preserve on-policy outcome verification.
+- **Input Feature Dropout Breaks On-Policy PPO IS Ratios**: Enabling `card_ext_drop_rate=0.10` with `train=False` during rollouts and `train=True` during learner updates adds `0.015–0.035` noise to `approx_kl` even at zero weight change, immediately collapsing `kl_adaptive` learning rate to its floor.
+- **Unconstrained `TurnOrderHead` Death Spiral**: Allowing free turn-order selection on a pool where all 20 archetypes prefer going first caused a temporarily weaker archetype (`Lunalight`) to escape to going second (`P(Go1st) -> 0.043`), starving itself of Turn-1 combo experience (`-16.25 pp`). Solved by zeroing `TurnOrderHead_out` (never `TurnOrderHead_mlp`!) and locking `turn_order_lr_mult=0` until dedicated blind-going-second archetypes join the pool.
+
+---
+
+## Research Roadmap: Tight-Loop Online ExIt & Open-World Scaling
+
+1. **Tight-Loop Online ExIt (`30M–50M` Refresh Cycles)**: Replace static `150M`-step shard banks (`29:1` dilution) with tighter online ExIt cycles that refresh `tree_v2 / tree_v3_hybrid` shards every `30M–50M` steps, targeting the Stage 2C/2E `~4:1`–`8:1` displacement sweet spot while eliminating stale-teacher drift.
+2. **Expanding Archetype Diversity & `TurnOrderHead` Unlock**: Introduce blind-going-second archetypes alongside multi-layer partial-slice warmstarting (`BeliefHead` + `belief_fb_mlp`) and scale from 20 competitive archetypes toward 60–80+ open-world archetypes with `schema_v2` zero-violation deck randomization.
+3. **Sub-Millisecond Copy-on-Write Search Backends**: Evaluate Copy-on-Write simulator cloning (`~5 us` per clone vs replay-based cloning) to eliminate replay-budget truncations and unlock deeper infoset search / counter-strategy-fusion algorithms beyond flat PIMC.
+4. **Adaptive Metagame Equilibrium & Deck Construction**: Combine Nash meta-solvers (`tools/p4_meta_solver.py`) with `lua_err == 0` CRN-verified deck optimization once the in-game policy closes the remaining `+70 Elo` search gap.
+
+---
+
+## Repository Structure & Open-Source Reproduction
+
+### Directory Layout
+
+```text
+YGOAI/
+├── ygoai/
+│   ├── rl/jax/
+│   │   ├── agent_p2.py              # Asymmetric Transformer+GRU Actor (8L) & Privileged Critic (4L)
+│   │   ├── search_p3.py             # PIMC tree_v2 / tree_v3_hybrid & hypergeometric BeliefWorldSampler
+│   │   ├── belief.py                # Opponent archetype + within-deck handtrap belief heads
+│   │   ├── hl_gauss.py              # HL-Gauss distributional value loss & calibration utilities
+│   │   ├── rnad.py                  # R-NaD + MMD-KL policy regularization
+│   │   ├── transformer.py           # Action-field cross-attention & structured card attention blocks
+│   │   └── modules.py               # Residual, FiLM, and normalization primitives
+│   └── deck/                        # Multivariate hypergeometric opening-hand & Nash meta-game math
+├── scripts/
+│   └── cleanba_p3_league.py         # Pure JAX/Flax/Optax TPU pmap PPO+UPGO+R-NaD+ExIt league trainer
+├── ygoenv/ygoenv/ygopro/
+│   ├── ygopro.h                     # YGOProEnvImpl & YGOProEnv (PTIE masking, Phase-C obs, CRN)
+│   ├── ygopro_types.h               # Modularized specs, profile counters, and card/action structs
+│   ├── ygopro_messages.inl          # Modularized OCGCore message protocol decoder
+│   ├── phase_c_obs.h                # 16B card_ext_ + 48B dyn_ structured observation tracker
+│   ├── search_session.h             # Lock-free parallel YGOSearchSession + bit-exact clone_branches()
+│   ├── ygopro.cpp                   # pybind11 module & profile telemetry exports
+│   └── patch_ocgcore.py             # Idempotent Core Guard V4 patcher (Lua 100M cap, 4M group cap, bytecode cache)
+├── tools/
+│   ├── gcp_tpu_worker.py            # Cloud TPU v5e Spot orchestrator (GCS resumable staging, clean teardown)
+│   ├── gcp_tpu_bootstrap.sh         # Remote TPU VM JAX + native C++ ygoenv build bootstrap
+│   ├── build_ygopro_so.sh           # Full-chain -O3 -march=native -flto (+ optional PGO) C++ engine builder
+│   ├── s2_eval.py                   # Locked-seed CRN H2H, belief accuracy, & value ECE/AUROC evaluator
+│   ├── eval_openworld_heldout.py    # Held-out randomized deck generalization benchmark
+│   ├── p3_search_eval.py            # Live CRN search-surplus benchmark (tree_v2 / tree_v3_hybrid)
+│   ├── p4_tree_v2_shards.py         # Unbiased ExIt search shard collector (with NaN write guards)
+│   ├── audit_search_shards_deep.py  # Shard deduplication, NaN/Inf, state-uniqueness & correlation auditor
+│   ├── p4_meta_solver.py            # Payoff matrix & Nash equilibrium metagame solver
+│   ├── p4_deck_randomization.py     # Schema-constrained legal deck variant generator
+│   ├── net2wider_d256_to_d512.py    # Function-preserving Net2WiderNet + zero-init depth stacker
+│   ├── w15_exit_kl_distill.py       # Offline KL-anchored ExIt distillation ablation harness
+│   └── probe_{m1_to_ep,t1_split_xray}.py # Gameplay behavioral diagnostics
+├── tests/
+│   ├── test_engine_audit_fixes.py   # Static & runtime PTIE zero-leak, Core Guard V4, & clone_branches tests
+│   └── test_w15_redteam_invariants.py # Pure-Python automated regression suite for all P0/P1 invariants
+└── docs/
+    └── EXPERIMENT_LOG.md            # Detailed wave-by-wave quantitative ledger & negative results
+```
+
+### Quick Start & Open-Source `ygoenv` Setup
+
+> **Note on Copyrighted Game Assets**: This repository contains **code and documentation only**—no model weights, no compiled binaries, and no copyrighted upstream `.lua` card scripts or `cards.cdb` databases. Follow the upstream open-source `ygoenv` / OCGCore setup steps below to fetch them cleanly on Linux (Ubuntu 22.04+ / Cloud TPU VM).
+
+1. **Install Python & JAX/Flax/Optax**:
+   ```bash
+   # Cloud TPU (v5e / v4):
+   pip install "numpy<2" "jax[tpu]==0.4.30" "flax==0.8.5" "optax==0.2.5" \
+     -f https://storage.googleapis.com/jax-releases/libtpu_releases.html
+
+   # Or GPU / CPU:
+   # pip install "numpy<2" "jax[cuda12]==0.4.30" "flax==0.8.5" "optax==0.2.5"
+
+   pip install -e ygoenv
+   pip install -e .
+   ```
+
+2. **Fetch Open-Source Simulator Assets & Build `ygopro_ygoenv.so`**:
+   ```bash
+   # Downloads open-source mycard/ygopro-database & mycard/ygopro-scripts (per upstream ygo-agent Makefile)
+   make assets script
+
+   # Generate scripts/code_list.txt from your cards.cdb (or use upstream ygo-agent releases)
+   python3 scripts/card/code_list.py
+
+   # Build native -O3 -march=native -flto ygopro_ygoenv.so with Core Guard V4 (patch_ocgcore.py)
+   bash tools/build_ygopro_so.sh
+   ```
+
+3. **Run Pure-Python Static Invariant Tests (No GPU/TPU Needed)**:
+   ```bash
+   python3 tests/test_engine_audit_fixes.py --static-only
+   python3 tests/test_w15_redteam_invariants.py
+   ```
+
+4. **Launch Multi-Chip Cloud TPU Training (`v5litepod-4`)**:
+   ```bash
+   # Preview full CLI & GCS staging configuration without provisioning any TPU VM:
+   python3 tools/gcp_tpu_worker.py \
+     --project YOUR_GCP_PROJECT \
+     --gcs-bucket YOUR_GCS_BUCKET \
+     --accelerator-type v5litepod-4 \
+     --all-local-devices \
+     --role main --num-layers 8 --critic-num-layers 4 --num-channels 512 \
+     --max-options 96 --n-history-actions 128 --use-phase-c-obs \
+     --stop-grad-obs-value --dry-run
+   ```
+
+---
+
+## License, Attribution & Acknowledgments
+
+- **License**: Released under the [MIT License](LICENSE).
+- **Upstream Open-Source Foundations**: Built upon [sbl1996/ygo-agent](https://github.com/sbl1996/ygo-agent) (MIT License, Copyright 2024 Hastur), [sail-sg/envpool](https://github.com/sail-sg/envpool) (Apache License 2.0, Copyright 2021 Garena Online Private Limited), and [Fluorohydride/ygopro-core](https://github.com/Fluorohydride/ygopro-core).
+- **Compute Acknowledgments**: Large-scale JAX/Flax/Optax training experiments run on **Google Cloud TPUs (`v5e` / `v5litepod-4`)**. *(Research compute acknowledgments—including Google TPU Research Cloud (TRC) support upon award—will be maintained here as open-source research milestones progress.)*
