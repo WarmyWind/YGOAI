@@ -1,0 +1,278 @@
+{
+  "ckpt": "checkpoints/s4_d512_8l_w15_phaseC_ws16.flax_model",
+  "k_eval": 16,
+  "k_confirm": 16,
+  "beam_width": 32,
+  "jit_warmup_s": 101.8,
+  "total_hands_done": 600,
+  "elapsed_s": 16625.3,
+  "amortized_s_per_hand": 27.71,
+  "est_600_hands_hours": 4.62,
+  "lua_errors": 0,
+  "provenance_winning_hands": 84,
+  "global_confirm_unbiased": {
+    "base_WR_pct": 43.41,
+    "best_WR_pct": 46.58,
+    "delta_WR_pp": 3.17,
+    "delta_WR_ci95_pp": [
+      2.09,
+      4.21
+    ],
+    "delta_J": 0.0311,
+    "delta_J_ci95": [
+      0.0202,
+      0.0416
+    ],
+    "decks_up": 6,
+    "decks_ge_8pp": 0
+  },
+  "global_select_in_sample": {
+    "delta_WR_pp": 8.29,
+    "delta_WR_ci95_pp": [
+      7.36,
+      9.25
+    ],
+    "delta_J": 0.0869,
+    "delta_J_ci95": [
+      0.0773,
+      0.0965
+    ]
+  },
+  "v2_ceiling_gate_pass": false,
+  "timing_breakdown": {
+    "t1_synth": {
+      "wall_s": 2904.56,
+      "t_spawn_replay_s": 189.75,
+      "t_clone_s": 1104.39,
+      "t_step_s": 331.2,
+      "t_gpu_infer_s": 725.75,
+      "t_py_overhead_s": 553.47,
+      "pct": {
+        "spawn_replay": 6.53,
+        "clone": 38.02,
+        "replay_plus_clone": 44.56,
+        "step": 11.4,
+        "gpu_infer": 24.99,
+        "py_overhead": 19.06
+      },
+      "counts": {
+        "spawns": 1200,
+        "clones": 114913,
+        "steps": 1937208,
+        "gpu_calls": 14717,
+        "gpu_states": 1382436
+      }
+    },
+    "t2_eval": {
+      "wall_s": 10553.96,
+      "t_spawn_replay_s": 1510.12,
+      "t_clone_s": 56.61,
+      "t_step_s": 2739.17,
+      "t_gpu_infer_s": 5864.11,
+      "t_py_overhead_s": 383.95,
+      "pct": {
+        "spawn_replay": 14.31,
+        "clone": 0.54,
+        "replay_plus_clone": 14.84,
+        "step": 25.95,
+        "gpu_infer": 55.56,
+        "py_overhead": 3.64
+      },
+      "counts": {
+        "spawns": 67152,
+        "clones": 55578,
+        "steps": 21997998,
+        "gpu_calls": 38840,
+        "gpu_states": 21279568
+      }
+    },
+    "t2_confirm": {
+      "wall_s": 3132.18,
+      "t_spawn_replay_s": 912.2,
+      "t_clone_s": 12.41,
+      "t_step_s": 648.03,
+      "t_gpu_infer_s": 1480.44,
+      "t_py_overhead_s": 79.11,
+      "pct": {
+        "spawn_replay": 29.12,
+        "clone": 0.4,
+        "replay_plus_clone": 29.52,
+        "step": 20.69,
+        "gpu_infer": 47.27,
+        "py_overhead": 2.53
+      },
+      "counts": {
+        "spawns": 11488,
+        "clones": 9311,
+        "steps": 3744719,
+        "gpu_calls": 37497,
+        "gpu_states": 3622874
+      }
+    },
+    "total": {
+      "wall_s": 16590.71,
+      "t_spawn_replay_s": 2612.07,
+      "t_clone_s": 1173.41,
+      "t_step_s": 3718.4,
+      "t_gpu_infer_s": 8070.3,
+      "t_py_overhead_s": 1016.52,
+      "pct": {
+        "spawn_replay": 15.74,
+        "clone": 7.07,
+        "replay_plus_clone": 22.82,
+        "step": 22.41,
+        "gpu_infer": 48.64,
+        "py_overhead": 6.13
+      },
+      "counts": {
+        "spawns": 79840,
+        "clones": 179802,
+        "steps": 27679925,
+        "gpu_calls": 91054,
+        "gpu_states": 26284878
+      }
+    }
+  },
+  "per_deck": {
+    "Lunalight": {
+      "n_hands": 100,
+      "confirm_base_WR_pct": 29.93,
+      "confirm_best_WR_pct": 31.72,
+      "confirm_delta_WR_pp": 1.78,
+      "confirm_delta_WR_ci95_pp": [
+        -0.71,
+        4.39
+      ],
+      "select_delta_WR_pp": 7.39,
+      "confirm_delta_J": 0.0181,
+      "confirm_delta_J_ci95": [
+        -0.0044,
+        0.042
+      ],
+      "mean_distinct_endboards": 150.39,
+      "confirmed_winning_niches": {
+        "niche1_solitary_ceiling": 13,
+        "niche2_low_summon_safe": 9,
+        "niche3_alt_starter": 8,
+        "niche4_resource_div": 4
+      }
+    },
+    "Yummy": {
+      "n_hands": 100,
+      "confirm_base_WR_pct": 41.95,
+      "confirm_best_WR_pct": 44.1,
+      "confirm_delta_WR_pp": 2.15,
+      "confirm_delta_WR_ci95_pp": [
+        -0.12,
+        4.51
+      ],
+      "select_delta_WR_pp": 7.25,
+      "confirm_delta_J": 0.0219,
+      "confirm_delta_J_ci95": [
+        -0.0003,
+        0.0447
+      ],
+      "mean_distinct_endboards": 123.52,
+      "confirmed_winning_niches": {
+        "niche1_solitary_ceiling": 17,
+        "niche3_alt_starter": 9,
+        "niche_extra_v": 1,
+        "niche2_low_summon_safe": 9
+      }
+    },
+    "Unchained": {
+      "n_hands": 100,
+      "confirm_base_WR_pct": 43.91,
+      "confirm_best_WR_pct": 47.48,
+      "confirm_delta_WR_pp": 3.57,
+      "confirm_delta_WR_ci95_pp": [
+        1.17,
+        5.91
+      ],
+      "select_delta_WR_pp": 7.16,
+      "confirm_delta_J": 0.0347,
+      "confirm_delta_J_ci95": [
+        0.01,
+        0.0593
+      ],
+      "mean_distinct_endboards": 102.98,
+      "confirmed_winning_niches": {
+        "niche1_solitary_ceiling": 14,
+        "niche2_low_summon_safe": 10,
+        "niche_extra_v": 1,
+        "niche4_resource_div": 3,
+        "niche3_alt_starter": 3
+      }
+    },
+    "Dracotail": {
+      "n_hands": 100,
+      "confirm_base_WR_pct": 51.96,
+      "confirm_best_WR_pct": 55.69,
+      "confirm_delta_WR_pp": 3.73,
+      "confirm_delta_WR_ci95_pp": [
+        1.15,
+        6.57
+      ],
+      "select_delta_WR_pp": 8.25,
+      "confirm_delta_J": 0.0369,
+      "confirm_delta_J_ci95": [
+        0.0095,
+        0.0676
+      ],
+      "mean_distinct_endboards": 122.79,
+      "confirmed_winning_niches": {
+        "niche1_solitary_ceiling": 25,
+        "niche3_alt_starter": 5,
+        "niche_extra_v": 1,
+        "niche2_low_summon_safe": 5,
+        "niche4_resource_div": 1
+      }
+    },
+    "Branded": {
+      "n_hands": 100,
+      "confirm_base_WR_pct": 44.65,
+      "confirm_best_WR_pct": 46.55,
+      "confirm_delta_WR_pp": 1.91,
+      "confirm_delta_WR_ci95_pp": [
+        -0.23,
+        4.1
+      ],
+      "select_delta_WR_pp": 8.02,
+      "confirm_delta_J": 0.0182,
+      "confirm_delta_J_ci95": [
+        -0.0036,
+        0.0398
+      ],
+      "mean_distinct_endboards": 122.29,
+      "confirmed_winning_niches": {
+        "niche_extra_v": 1,
+        "niche3_alt_starter": 6,
+        "niche2_low_summon_safe": 7,
+        "niche1_solitary_ceiling": 16,
+        "niche4_resource_div": 3
+      }
+    },
+    "Maliss": {
+      "n_hands": 100,
+      "confirm_base_WR_pct": 48.05,
+      "confirm_best_WR_pct": 53.92,
+      "confirm_delta_WR_pp": 5.87,
+      "confirm_delta_WR_ci95_pp": [
+        2.81,
+        9.17
+      ],
+      "select_delta_WR_pp": 11.65,
+      "confirm_delta_J": 0.0569,
+      "confirm_delta_J_ci95": [
+        0.0253,
+        0.0919
+      ],
+      "mean_distinct_endboards": 102.32,
+      "confirmed_winning_niches": {
+        "niche2_low_summon_safe": 11,
+        "niche3_alt_starter": 11,
+        "niche1_solitary_ceiling": 18
+      }
+    }
+  }
+}

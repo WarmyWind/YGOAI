@@ -77,6 +77,17 @@ Before committing large GPU/TPU runs for Wave 15.5+, we ran two diagnostic audit
 
 ---
 
+## 2C. P5 v2 600-Hand Zero-Recipe Full-T1 Ceiling Probe (`tools/p5_contingent_t1_synth.py`)
+
+To measure how much of the complex-archetype strength gap stems purely from Turn-1 combo execution vs. Turn-2+ interaction, we ran a read-only 600-hand offline ceiling probe (`100` hands each across `6` complex archetypes, `beam_width=32`, `27.68M` C++ `ygoenv` steps, `26.28M` RTX 3090 forward states, `0` Lua errors; raw artifact [`results/p5_v2_ceiling_probe_w15.json`](../results/p5_v2_ceiling_probe_w15.json)):
+
+- **Zero-Selection-Bias Confirmation Exposes `+5.12 pp` Winner's Curse**: Evaluating the selected line `tau_star` vs. raw `tau_W15` on `16` fresh unseen CRN confirmation games per hand (`k_eval=16, k_confirm=16`) revealed that naive in-sample `max-of-7` selection inflated gains by `+5.12 pp` (`+8.29 pp` in-sample `[+7.36, +9.25 pp]` -> **`+3.17 pp` unbiased confirmed gain**, `43.41% -> 46.58%`, 95% CI `[+2.09, +4.21 pp]`, `confirm_dJ = +0.0311` `[+0.0202, +0.0416]`).
+- **Per-Archetype Unbiased Confirmation (`6/6` positive, `0/6 >= +8.0 pp`)**: `Maliss +5.87 pp [+2.81, +9.17]`, `Dracotail +3.73 pp [+1.15, +6.57]`, `Unchained +3.57 pp [+1.17, +5.91]`, `Yummy +2.15 pp [-0.12, +4.51]`, `Branded +1.91 pp [-0.23, +4.10]`, `Lunalight +1.78 pp [-0.71, +4.39]`.
+- **Pre-Registered Gate Verdict (`v2_ceiling_gate_pass = FALSE`)**: Strictly against our pre-registered thresholds (`+5.0 pp` overall / `+0.05 dJ` / `>= 2` archetypes `>= +8.0 pp`), the T1-only ceiling gate **did not pass** — honestly proving that isolated Turn-1 re-planning alone cannot close the complex-deck gap without general-turn `P0-1` selection-aligned search distillation and Turn-2+ interaction improvements.
+- **4.61h Steady-State Hardware Profile (`16,590.7 s`, excluding `jit_warmup_s = 101.8 s`)**: GPU inference **`48.64%`**, C++ stepping **`22.41%`**, `replay + clone = 22.82%` (`spawn 15.74% + clone 7.07%`; `44.56%` inside `t1_synth` alone), and Python overhead **`6.13%`** — empirically confirming that a C++ Copy-on-Write simulator rewrite is **not** justified on RTX 3090 yet.
+
+---
+
 ## 3. Falsified Hypotheses & Engineering Pitfalls (Negative Results Library)
 
 Sharing what *failed*—and why—often saves more compute than reporting headline wins:

@@ -25,6 +25,7 @@ def check_lf_and_compile():
         REPO / "tools" / "eval_openworld_heldout.py",
         REPO / "tools" / "audit_plasticity.py",
         REPO / "tools" / "shadow_verify_vrpo.py",
+        REPO / "tools" / "p5_contingent_t1_synth.py",
         REPO / "ygoai" / "rl" / "jax" / "search_p3.py",
         REPO / "ygoai" / "rl" / "jax" / "agent_p2.py",
         REPO / "ygoai" / "rl" / "jax" / "rnad.py",
