@@ -187,6 +187,8 @@ class Args:
     use_turn_order_head: bool = False
     turn_order_lr_mult: float = 1.0
     reset_turn_order_out: bool = False
+    added_layers_lr_mult: float = 1.0
+    added_layers_start_idx: int = 6
     critic_num_layers: int = 0
     critic_rnn_type: Optional[str] = None
     threat_bank: Literal["v1", "v2", "v3"] = "v1"
@@ -1441,6 +1443,9 @@ def main():
     pc_mult = float(args.phase_c_lr_mult)
     ov_mult = float(args.obs_value_lr_mult)
     to_mult = float(args.turn_order_lr_mult)
+    al_mult = float(args.added_layers_lr_mult)
+    al_start = int(args.added_layers_start_idx)
+    al_end = int(args.num_layers)
     def _is_actor_pc_leaf(tree):
         def _walk(node, path):
             if isinstance(node, dict):
@@ -1469,6 +1474,17 @@ def main():
             )
         return _walk(tree, ())
 
+    def _is_actor_added_layer_leaf(tree):
+        """Target ONLY zero-init expanded card-transformer layers [al_start, al_end), strictly excluding history layers (>= num_layers)."""
+        target_names = {f"LlamaEncoderLayer_{i}" for i in range(al_start, al_end)} | {
+            f"EncoderLayer_{i}" for i in range(al_start, al_end)
+        }
+        def _walk(node, path):
+            if isinstance(node, dict):
+                return {k: _walk(v, path + (str(k),)) for k, v in node.items()}
+            return (len(path) > 0 and path[0] == "actor") and any(seg in target_names for seg in path)
+        return _walk(tree, ())
+
     def _mk_actor_tx(lr):
         chain_ops = [optax.clip_by_global_norm(args.max_grad_norm), optax.adam(learning_rate=lr, eps=1e-5)]
         if pc_mult != 1.0:
@@ -1477,6 +1493,8 @@ def main():
             chain_ops.append(optax.masked(optax.scale(ov_mult), _is_actor_ov_leaf))
         if to_mult != 1.0:
             chain_ops.append(optax.masked(optax.scale(to_mult), _is_actor_to_leaf))
+        if al_mult != 1.0 and al_start < al_end:
+            chain_ops.append(optax.masked(optax.scale(al_mult), _is_actor_added_layer_leaf))
         return optax.apply_if_finite(optax.chain(*chain_ops), max_consecutive_errors=20)
 
     param_labels = make_param_labels(init_params, bool(args.freeze_id))

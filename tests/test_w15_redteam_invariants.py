@@ -23,7 +23,11 @@ def check_lf_and_compile():
         REPO / "tools" / "p4_tree_v2_shards.py",
         REPO / "tools" / "s2_eval.py",
         REPO / "tools" / "eval_openworld_heldout.py",
+        REPO / "tools" / "audit_plasticity.py",
+        REPO / "tools" / "shadow_verify_vrpo.py",
         REPO / "ygoai" / "rl" / "jax" / "search_p3.py",
+        REPO / "ygoai" / "rl" / "jax" / "agent_p2.py",
+        REPO / "ygoai" / "rl" / "jax" / "rnad.py",
     ]
     for p in targets:
         raw = p.read_bytes()
@@ -280,6 +284,30 @@ def check_tier0_codex_invariants() -> None:
     assert 'new_p = {**new_p, "critic": agent_state.params["critic"]}' in cl
 
 
+def check_vrpo_and_plasticity_invariants() -> None:
+    """Verify VRPO zero-init Q-head, --opp-greedy zero-bias guard, distributed beta*, and Layer 6-7 wake-up LR."""
+    ap2 = (REPO / "ygoai/rl/jax/agent_p2.py").read_text(encoding="utf-8")
+    assert "use_q_head: bool = False" in ap2
+    assert "return_q_values=False" in ap2
+    assert 'name="CriticQ_ln_a"' in ap2
+    assert 'name="CriticQ_attn"' in ap2
+    assert 'name="CriticQ_out"' in ap2
+    assert "q_adv = jnp.where(mask, jnp.float32(0.0), q_adv)" in ap2
+
+    rn = (REPO / "ygoai/rl/jax/rnad.py").read_text(encoding="utf-8")
+    assert "def compute_centered_q_control_variate(" in rn
+    assert "def compute_centered_cv_trace(" in rn
+    assert "def compute_adaptive_beta_star(" in rn
+    assert "c_t = jnp.where(greedy_b, jnp.float32(0.0), q_taken - q_bar_soft)" in rn
+    assert "jax.lax.psum(sxz, axis_name=axis_name)" in rn
+
+    cl = (REPO / "scripts/cleanba_p3_league.py").read_text(encoding="utf-8")
+    assert "added_layers_lr_mult: float = 1.0" in cl
+    assert "added_layers_start_idx: int = 6" in cl
+    assert "def _is_actor_added_layer_leaf(" in cl
+    assert "range(al_start, al_end)" in cl, "Must bound added layers strictly below num_layers to exclude history layers!"
+
+
 if __name__ == "__main__":
     check_lf_and_compile()
     check_cleanba_and_worker()
@@ -287,5 +315,6 @@ if __name__ == "__main__":
     check_rand_v3_against_schema_v2()
     check_lazy_opp_hbm_ordering()
     check_tier0_codex_invariants()
+    check_vrpo_and_plasticity_invariants()
     print("ALL_W15_REDTEAM_INVARIANT_CHECKS_PASS")
 

@@ -62,6 +62,21 @@ Wave 15 (`s4_d512_8l_w15_phaseC`, `450M -> 600M`) completed 100% of its 9-Step I
 
 ---
 
+## 2B. Post-Wave 15 Structural & Variance-Reduction Audits (`tools/audit_plasticity.py`, `tools/shadow_verify_vrpo.py`)
+
+Before committing large GPU/TPU runs for Wave 15.5+, we ran two diagnostic audits directly on `w15_phaseC` and `w14_phaseC`:
+
+1. **Net2WiderNet Continual Plasticity & Dormant-Layer Audit (`w15` vs `w14`, `5,120` stratified states across 20 decks; raw artifact [`results/plasticity_audit_w15_vs_w14.json`](../results/plasticity_audit_w15_vs_w14.json))**:
+   - **Plasticity collapse ruled out**: `0.000` protected dormant neuron rate across all 8 layers and 20 archetypes, healthy normalized effective rank (`r_eff_norm = 0.2076–0.2694`), low GRU saturation (`6.02%`), and a W15/W14 causal adaptation loss-drop ratio of **`1.1704x`** (`0.5757` vs `0.4919` over 28 steps at `lr=1.5e-5`).
+   - **Hidden zero-init depth-stacking bottleneck exposed**: Layer-ablation KL revealed that the two zero-init stacked layers added during Wave 11 (`6L -> 8L`) remained **`99.9%` asleep** even after `300M+` low-LR steps (`LlamaEncoderLayer_6` ablation KL `= 0.000107`, `LlamaEncoderLayer_7` ablation KL `= 0.000095`, vs `LlamaEncoderLayer_5 = 0.007755`, with `mlp_down_rms ~ 0.0021` vs `0.0164–0.0762` in Layers 0–5).
+   - **Action**: Added opt-in `--added-layers-lr-mult` & `--added-layers-start-idx` in `scripts/cleanba_p3_league.py` (strictly bounded `< num_layers` to exclude history layers) to wake up Layers 6–7 for **`+33%` effective Transformer depth at zero extra FLOPs or inference latency**.
+2. **VRPO Zero-Bias Centered Q-Boosting Shadow Verification (`ygoai/rl/jax/agent_p2.py`, `ygoai/rl/jax/rnad.py`, `tools/shadow_verify_vrpo.py`)**:
+   - Implemented an opt-in (`use_q_head=False`) zero-init Dueling FiLM + Action-Attention scalar `q_adv` head paired with exact zero-bias VRPO control variates (`compute_centered_q_control_variate`, `compute_centered_cv_trace`, and distributed `lax.psum` `compute_adaptive_beta_star`).
+   - **Gates 1–4 PASS**: Soft-policy expectation error `= 1.56e-7`, `--opp-greedy` zero-bias guard `= 0.0`, GAE algebraic trace error `= 2.38e-7`, distributed `beta*` cross-device error `= 0.0`, synthetic variance reduction `= 41.8%`, zero-init / PTIE leakage `= 0.0`, and measured RTX 3090 interleaved training overhead `= +3.10%`.
+   - **Gate 5 honestly held in shadow mode (`beta = 0`)**: On `3,677` offline partially-observable action pairs, the shadow Q-head reached **`0.5613` held-out Q-ranking AUROC (`z = +7.44 sigma`)** — statistically real signal, but below our pre-registered `>= 0.60` live-activation bar pending privileged online RL warmup before enabling `beta > 0`.
+
+---
+
 ## 3. Falsified Hypotheses & Engineering Pitfalls (Negative Results Library)
 
 Sharing what *failed*—and why—often saves more compute than reporting headline wins:

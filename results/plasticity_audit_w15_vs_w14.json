@@ -1,0 +1,505 @@
+{
+  "models": {
+    "w14_phaseC": {
+      "param_twin_audit": {
+        "layers": {
+          "LlamaEncoderLayer_0": {
+            "ln1_twin_cos": 0.99909,
+            "ln2_twin_cos": 0.9995,
+            "mlp_gate_twin_cos": 0.16113,
+            "mlp_up_twin_cos": 0.15763,
+            "mlp_down_rms": 0.07605,
+            "attn_out_rms": 0.08225
+          },
+          "LlamaEncoderLayer_1": {
+            "ln1_twin_cos": 0.99945,
+            "ln2_twin_cos": 0.99989,
+            "mlp_gate_twin_cos": 0.12622,
+            "mlp_up_twin_cos": 0.12487,
+            "mlp_down_rms": 0.04434,
+            "attn_out_rms": 0.05956
+          },
+          "LlamaEncoderLayer_2": {
+            "ln1_twin_cos": 0.99961,
+            "ln2_twin_cos": 0.99993,
+            "mlp_gate_twin_cos": 0.12706,
+            "mlp_up_twin_cos": 0.11892,
+            "mlp_down_rms": 0.04135,
+            "attn_out_rms": 0.0576
+          },
+          "LlamaEncoderLayer_3": {
+            "ln1_twin_cos": 0.99975,
+            "ln2_twin_cos": 0.99996,
+            "mlp_gate_twin_cos": 0.12278,
+            "mlp_up_twin_cos": 0.12622,
+            "mlp_down_rms": 0.03935,
+            "attn_out_rms": 0.05801
+          },
+          "LlamaEncoderLayer_4": {
+            "ln1_twin_cos": 0.9998,
+            "ln2_twin_cos": 0.99999,
+            "mlp_gate_twin_cos": 0.11129,
+            "mlp_up_twin_cos": 0.11398,
+            "mlp_down_rms": 0.01537,
+            "attn_out_rms": 0.02801
+          },
+          "LlamaEncoderLayer_5": {
+            "ln1_twin_cos": 0.99989,
+            "ln2_twin_cos": 0.99998,
+            "mlp_gate_twin_cos": 0.1206,
+            "mlp_up_twin_cos": 0.11703,
+            "mlp_down_rms": 0.01625,
+            "attn_out_rms": 0.02692
+          },
+          "LlamaEncoderLayer_6": {
+            "ln1_twin_cos": 0.99999,
+            "ln2_twin_cos": 1.0,
+            "mlp_gate_twin_cos": 0.0027,
+            "mlp_up_twin_cos": 0.00068,
+            "mlp_down_rms": 0.00204,
+            "attn_out_rms": 0.00144
+          },
+          "LlamaEncoderLayer_7": {
+            "ln1_twin_cos": 1.0,
+            "ln2_twin_cos": 1.0,
+            "mlp_gate_twin_cos": -0.00224,
+            "mlp_up_twin_cos": 0.00172,
+            "mlp_down_rms": 0.00199,
+            "attn_out_rms": 0.00141
+          }
+        },
+        "layernorms": {
+          "LayerNorm_0": {
+            "scale_twin_cos": 0.99978,
+            "bias_twin_cos": 0.99895
+          },
+          "LayerNorm_1": {
+            "scale_twin_cos": 0.99997,
+            "bias_twin_cos": 0.99979
+          },
+          "LayerNorm_2": {
+            "scale_twin_cos": 0.99999,
+            "bias_twin_cos": 0.99993
+          },
+          "LayerNorm_3": {
+            "scale_twin_cos": 0.95883,
+            "bias_twin_cos": -0.00597
+          },
+          "LayerNorm_4": {
+            "scale_twin_cos": 0.99994,
+            "bias_twin_cos": 0.99953
+          },
+          "LayerNorm_5": {
+            "scale_twin_cos": 0.91179,
+            "bias_twin_cos": 0.07197
+          },
+          "LayerNorm_6": {
+            "scale_twin_cos": 0.99637,
+            "bias_twin_cos": 0.99968
+          }
+        }
+      },
+      "structural_activation_audit": {
+        "layers": {
+          "LlamaEncoderLayer_0": {
+            "r_eff_norm": 0.2089,
+            "rms": 33.5764,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8906,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_1": {
+            "r_eff_norm": 0.256,
+            "rms": 36.5043,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8627,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_2": {
+            "r_eff_norm": 0.2758,
+            "rms": 43.9431,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8639,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_3": {
+            "r_eff_norm": 0.2719,
+            "rms": 63.1073,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8697,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_4": {
+            "r_eff_norm": 0.2561,
+            "rms": 67.5705,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.883,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_5": {
+            "r_eff_norm": 0.2523,
+            "rms": 72.1896,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8848,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_6": {
+            "r_eff_norm": 0.2523,
+            "rms": 72.2342,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8848,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_7": {
+            "r_eff_norm": 0.2523,
+            "rms": 72.2792,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8847,
+            "twin_locked_gt_0995": 0.0
+          }
+        },
+        "gru_r_eff_norm": 0.6505,
+        "gru_state_sat_gt_098": 0.0619,
+        "layer_ablation_kl": {
+          "LlamaEncoderLayer_5": 0.011927,
+          "LlamaEncoderLayer_6": 0.000138,
+          "LlamaEncoderLayer_7": 0.000155
+        }
+      },
+      "causal_adaptation": {
+        "n_pairs": 1087,
+        "lr": 1.5e-05,
+        "steps": 28,
+        "loss_init": 2.2666,
+        "loss_final": 1.7747,
+        "loss_drop": 0.4919,
+        "cum_kl": 0.03219,
+        "drop_per_kl": 15.28,
+        "flip_rate": 0.1803,
+        "per_deck_drop": {
+          "Artmage": 0.4422,
+          "Blitzclique": 0.3357,
+          "Branded": 0.3288,
+          "BrandedChaosRitual": 0.7476,
+          "ChaosRitual": 0.598,
+          "ClownCrew": 0.2439,
+          "DarkMagician": 0.5741,
+          "DarkMagicianChaosRitual": 0.4601,
+          "Dracotail": 0.4933,
+          "Elfnote": 0.4212,
+          "ElfnoteKewlTune": 0.5881,
+          "Invoked": 0.7378,
+          "Lunalight": 0.2606,
+          "Maliss": 0.5961,
+          "Rikka": 0.8584,
+          "SacredBeast": 0.4546,
+          "SkyStriker": 0.1949,
+          "Unchained": 0.2587,
+          "Witchcrafter": 0.494,
+          "Yummy": 0.3627
+        }
+      }
+    },
+    "w15_phaseC": {
+      "param_twin_audit": {
+        "layers": {
+          "LlamaEncoderLayer_0": {
+            "ln1_twin_cos": 0.99901,
+            "ln2_twin_cos": 0.99951,
+            "mlp_gate_twin_cos": 0.16239,
+            "mlp_up_twin_cos": 0.15906,
+            "mlp_down_rms": 0.07623,
+            "attn_out_rms": 0.08244
+          },
+          "LlamaEncoderLayer_1": {
+            "ln1_twin_cos": 0.99943,
+            "ln2_twin_cos": 0.99988,
+            "mlp_gate_twin_cos": 0.12643,
+            "mlp_up_twin_cos": 0.12521,
+            "mlp_down_rms": 0.04438,
+            "attn_out_rms": 0.05959
+          },
+          "LlamaEncoderLayer_2": {
+            "ln1_twin_cos": 0.99958,
+            "ln2_twin_cos": 0.99993,
+            "mlp_gate_twin_cos": 0.12743,
+            "mlp_up_twin_cos": 0.11926,
+            "mlp_down_rms": 0.04139,
+            "attn_out_rms": 0.05761
+          },
+          "LlamaEncoderLayer_3": {
+            "ln1_twin_cos": 0.99973,
+            "ln2_twin_cos": 0.99995,
+            "mlp_gate_twin_cos": 0.12304,
+            "mlp_up_twin_cos": 0.12668,
+            "mlp_down_rms": 0.0394,
+            "attn_out_rms": 0.05814
+          },
+          "LlamaEncoderLayer_4": {
+            "ln1_twin_cos": 0.99978,
+            "ln2_twin_cos": 0.99999,
+            "mlp_gate_twin_cos": 0.11193,
+            "mlp_up_twin_cos": 0.11471,
+            "mlp_down_rms": 0.01545,
+            "attn_out_rms": 0.02816
+          },
+          "LlamaEncoderLayer_5": {
+            "ln1_twin_cos": 0.99988,
+            "ln2_twin_cos": 0.99998,
+            "mlp_gate_twin_cos": 0.12144,
+            "mlp_up_twin_cos": 0.11797,
+            "mlp_down_rms": 0.01636,
+            "attn_out_rms": 0.0271
+          },
+          "LlamaEncoderLayer_6": {
+            "ln1_twin_cos": 0.99999,
+            "ln2_twin_cos": 1.0,
+            "mlp_gate_twin_cos": 0.00268,
+            "mlp_up_twin_cos": 0.00069,
+            "mlp_down_rms": 0.00217,
+            "attn_out_rms": 0.0016
+          },
+          "LlamaEncoderLayer_7": {
+            "ln1_twin_cos": 1.0,
+            "ln2_twin_cos": 1.0,
+            "mlp_gate_twin_cos": -0.00227,
+            "mlp_up_twin_cos": 0.00173,
+            "mlp_down_rms": 0.00213,
+            "attn_out_rms": 0.00157
+          }
+        },
+        "layernorms": {
+          "LayerNorm_0": {
+            "scale_twin_cos": 0.99977,
+            "bias_twin_cos": 0.99881
+          },
+          "LayerNorm_1": {
+            "scale_twin_cos": 0.99997,
+            "bias_twin_cos": 0.99978
+          },
+          "LayerNorm_2": {
+            "scale_twin_cos": 0.99999,
+            "bias_twin_cos": 0.99992
+          },
+          "LayerNorm_3": {
+            "scale_twin_cos": 0.95851,
+            "bias_twin_cos": -0.00367
+          },
+          "LayerNorm_4": {
+            "scale_twin_cos": 0.99993,
+            "bias_twin_cos": 0.99951
+          },
+          "LayerNorm_5": {
+            "scale_twin_cos": 0.91173,
+            "bias_twin_cos": 0.06892
+          },
+          "LayerNorm_6": {
+            "scale_twin_cos": 0.99635,
+            "bias_twin_cos": 0.99963
+          }
+        }
+      },
+      "structural_activation_audit": {
+        "layers": {
+          "LlamaEncoderLayer_0": {
+            "r_eff_norm": 0.2076,
+            "rms": 34.3428,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8831,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_1": {
+            "r_eff_norm": 0.2514,
+            "rms": 37.6018,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8626,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_2": {
+            "r_eff_norm": 0.2694,
+            "rms": 45.2622,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8638,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_3": {
+            "r_eff_norm": 0.2659,
+            "rms": 63.8088,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.871,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_4": {
+            "r_eff_norm": 0.2494,
+            "rms": 68.5691,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8845,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_5": {
+            "r_eff_norm": 0.2455,
+            "rms": 73.6209,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8868,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_6": {
+            "r_eff_norm": 0.2455,
+            "rms": 73.716,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8867,
+            "twin_locked_gt_0995": 0.0
+          },
+          "LlamaEncoderLayer_7": {
+            "r_eff_norm": 0.2454,
+            "rms": 73.8131,
+            "dormant_global": 0.0,
+            "dormant_deck_protected": 0.0,
+            "worst_deck_dormant": [
+              "Artmage",
+              0.0
+            ],
+            "twin_act_corr_mean": 0.8867,
+            "twin_locked_gt_0995": 0.0
+          }
+        },
+        "gru_r_eff_norm": 0.6512,
+        "gru_state_sat_gt_098": 0.0602,
+        "layer_ablation_kl": {
+          "LlamaEncoderLayer_5": 0.007755,
+          "LlamaEncoderLayer_6": 0.000107,
+          "LlamaEncoderLayer_7": 9.5e-05
+        }
+      },
+      "causal_adaptation": {
+        "n_pairs": 807,
+        "lr": 1.5e-05,
+        "steps": 28,
+        "loss_init": 2.0042,
+        "loss_final": 1.4285,
+        "loss_drop": 0.5757,
+        "cum_kl": 0.13198,
+        "drop_per_kl": 4.36,
+        "flip_rate": 0.1747,
+        "per_deck_drop": {
+          "Artmage": 0.524,
+          "Blitzclique": 0.3689,
+          "Branded": 0.6527,
+          "BrandedChaosRitual": 0.6155,
+          "ChaosRitual": 0.64,
+          "ClownCrew": 0.2198,
+          "DarkMagician": 0.8429,
+          "DarkMagicianChaosRitual": 0.6033,
+          "Dracotail": 0.5639,
+          "Elfnote": 0.6239,
+          "ElfnoteKewlTune": 0.6751,
+          "Invoked": 0.9057,
+          "Lunalight": 0.5525,
+          "Maliss": 0.7216,
+          "Rikka": 0.6773,
+          "SacredBeast": 0.3981,
+          "SkyStriker": 0.266,
+          "Unchained": 0.3861,
+          "Witchcrafter": 0.4912,
+          "Yummy": 0.5554
+        }
+      }
+    }
+  },
+  "comparison": {
+    "verdict": "WATCH_MINOR_FLAGS",
+    "flags": [
+      "dead_added_layer_kl={'LlamaEncoderLayer_5': 0.007755, 'LlamaEncoderLayer_6': 0.000107, 'LlamaEncoderLayer_7': 9.5e-05}"
+    ],
+    "w15_over_w14_loss_drop_ratio": 1.1704,
+    "w15_over_w14_drop_per_kl_ratio": 0.2853,
+    "worst_deck_ratio": [
+      "Rikka",
+      0.789
+    ],
+    "min_w15_layer_r_eff": 0.2076,
+    "max_w15_dormant_protected": 0.0,
+    "max_w15_twin_locked_gt_0995": 0.0,
+    "w15_layer_ablation_kl": {
+      "LlamaEncoderLayer_5": 0.007755,
+      "LlamaEncoderLayer_6": 0.000107,
+      "LlamaEncoderLayer_7": 9.5e-05
+    },
+    "elapsed_s": 140.7
+  }
+}

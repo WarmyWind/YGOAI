@@ -974,6 +974,7 @@ class ModelArgsP2:
     card_tokens_128: bool = True
     stop_grad_obs_value: bool = False
     use_turn_order_head: bool = False
+    use_q_head: bool = False
 
 
 class RNNAgentP2(nn.Module):
@@ -1019,6 +1020,7 @@ class RNNAgentP2(nn.Module):
     card_tokens_128: bool = True
     stop_grad_obs_value: bool = False
     use_turn_order_head: bool = False
+    use_q_head: bool = False
 
     eval: bool = False
     actor: bool = True
@@ -1038,6 +1040,7 @@ class RNNAgentP2(nn.Module):
         return_belief=False,
         return_obs_value=False,
         return_raw_value=False,
+        return_q_values=False,
         opp_cond=None,
     ):
         batch_size = jax.tree.leaves(rstate)[0].shape[0]
@@ -1240,6 +1243,36 @@ class RNNAgentP2(nn.Module):
                 param_dtype=self.param_dtype,
             )
             value_out = critic(f_state_r, train)
+            q_adv = None
+            if self.use_q_head and return_q_values:
+                # Zero-init Dueling FiLM + Action-Self-Attention scalar Q-advantage head (VRPO / Q-Boosting).
+                # Reuses already-computed [B, 96, d] f_actions with 51x less activation HBM than full 51-bin Q logits:
+                #   Q(s, a) = stop_gradient(V(s)) + q_adv(s, a)
+                # At init, q_adv(s, a) == 0.0 identically across all 96 slots -> zero policy/critic disruption!
+                q_dim = 128
+                f_act_n = nn.LayerNorm(dtype=self.dtype, param_dtype=self.param_dtype, name="CriticQ_ln_a")(f_actions)
+                f_st_n = nn.LayerNorm(dtype=self.dtype, param_dtype=self.param_dtype, name="CriticQ_ln_s")(f_state_r)
+                s_gate = nn.Dense(q_dim, dtype=self.dtype, param_dtype=self.param_dtype, name="CriticQ_sg")(f_st_n)
+                s_bias = nn.Dense(q_dim, dtype=self.dtype, param_dtype=self.param_dtype, name="CriticQ_sb")(f_st_n)
+                a_proj = nn.Dense(q_dim, dtype=self.dtype, param_dtype=self.param_dtype, name="CriticQ_a")(f_act_n)
+                h_sa = jax.nn.silu(a_proj * (1.0 + s_gate[:, None, :]) + s_bias[:, None, :])
+                attn_m = (~mask)[:, None, None, :]
+                h_sa = h_sa + nn.MultiHeadDotProductAttention(
+                    num_heads=4,
+                    qkv_features=q_dim,
+                    dtype=self.dtype,
+                    param_dtype=self.param_dtype,
+                    name="CriticQ_attn",
+                )(nn.LayerNorm(dtype=self.dtype, param_dtype=self.param_dtype, name="CriticQ_ln_h")(h_sa), mask=attn_m)
+                q_adv = nn.Dense(
+                    1,
+                    dtype=jnp.float32,
+                    param_dtype=self.param_dtype,
+                    kernel_init=nn.initializers.zeros,
+                    bias_init=nn.initializers.zeros,
+                    name="CriticQ_out",
+                )(h_sa)[..., 0]
+                q_adv = jnp.where(mask, jnp.float32(0.0), q_adv)
             if self.use_raw_value_head and return_raw_value:
                 raw_val_out = CriticCls(
                     channels=cs,
@@ -1248,7 +1281,11 @@ class RNNAgentP2(nn.Module):
                     param_dtype=self.param_dtype,
                     name="CriticRawValueHead",
                 )(f_state_r, train)
+                if q_adv is not None:
+                    return rstate, value_out, raw_val_out, q_adv
                 return rstate, value_out, raw_val_out
+            if q_adv is not None:
+                return rstate, value_out, q_adv
             return rstate, value_out
 
     def init_rnn_state(self, batch_size: int):

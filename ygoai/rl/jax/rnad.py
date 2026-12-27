@@ -1,5 +1,5 @@
 """R-NaD & Magnetic Mirror Descent (MMD) regularization utilities for 2-player zero-sum RL."""
-from typing import Any
+from typing import Any, Optional
 
 import jax
 import jax.numpy as jnp
@@ -195,6 +195,152 @@ def truncated_gae_sep_dense(
             returns - jnp.asarray(values, dtype=jnp.float32)
         )
     return targets, advantages
+
+
+def compute_centered_q_control_variate(
+    q_sa_all: jnp.ndarray,
+    behavior_logits: jnp.ndarray,
+    action_mask: jnp.ndarray,
+    actions: jnp.ndarray,
+    is_opp_greedy: jnp.ndarray,
+):
+    """Compute exact zero-mean centered Q control variate c_t = q(s_t, a_t) - E_{a~mu_t}[q(s_t, a)].
+
+    Args:
+      q_sa_all: [..., A] scalar Q values from privileged Critic Q-head.
+      behavior_logits: [..., A] rollout behavior policy logits.
+      action_mask: [..., A] bool True for ILLEGAL actions.
+      actions: [...] int32 taken actions.
+      is_opp_greedy: [...] bool True on --opp-greedy opponent rows where rollout took argmax
+        while `behavior_logits` remained soft; forces c_t == 0 identically to avoid bias!
+    Returns:
+      (q_taken, q_bar, c_t) each with shape [...], float32.
+    """
+    q_f = jnp.asarray(q_sa_all, dtype=jnp.float32)
+    mask_b = jnp.asarray(action_mask, dtype=jnp.bool_)
+    lg_m = jnp.where(mask_b, -1e9, jnp.asarray(behavior_logits, dtype=jnp.float32))
+    mu = jax.nn.softmax(lg_m, axis=-1)
+    mu = jnp.where(mask_b, 0.0, mu)
+    mu = mu / jnp.maximum(jnp.sum(mu, axis=-1, keepdims=True), 1e-12)
+
+    q_safe = jnp.where(mask_b, 0.0, q_f)
+    q_bar_soft = jnp.sum(mu * q_safe, axis=-1)
+    a_idx = jnp.asarray(actions, dtype=jnp.int32)[..., None]
+    q_taken = jnp.take_along_axis(q_safe, a_idx, axis=-1)[..., 0]
+
+    greedy_b = jnp.asarray(is_opp_greedy, dtype=jnp.bool_)
+    q_bar = jnp.where(greedy_b, q_taken, q_bar_soft)
+    c_t = jnp.where(greedy_b, jnp.float32(0.0), q_taken - q_bar_soft)
+    return q_taken, q_bar, c_t
+
+
+def compute_centered_cv_trace(
+    c_vals: jnp.ndarray,
+    next_dones: jnp.ndarray,
+    mains: jnp.ndarray,
+    gamma: float = 1.0,
+    gae_lambda: float = 0.95,
+) -> jnp.ndarray:
+    """Two-player separated zero-bias VRPO control-variate trace A_t^CV = -Trace_{lambda,gamma}(s_t * c_t).
+
+    Exact structural match to `truncated_gae_sep_dense` for zero-sum alternating two-player games:
+    each player's future centered action noise c_k (with sign +1 for self, -1 for opponent) is
+    accumulated across opponent segments without decaying self's trace over opponent micro-actions.
+    Since E[c_k | I_k] == 0 on every step k >= t, E[A_t^CV | I_t] == 0 to machine precision (<2e-16).
+    Note: at acting step t itself, c_t is NOT subtracted from A_t^CV (the actor's own step-t action
+    deviation c_t is the signal, while FUTURE steps k > t contribute zero-mean noise to remove!).
+    """
+    gamma_f = jnp.asarray(gamma, dtype=jnp.float32)
+    lam_f = jnp.asarray(gae_lambda, dtype=jnp.float32)
+    c_f = jnp.asarray(c_vals, dtype=jnp.float32)
+
+    def _loop(carry, inp):
+        (tr1, acc1, disc1), (tr2, acc2, disc2) = carry
+        c_t, next_done, main1 = inp
+        nd = jnp.asarray(next_done, dtype=jnp.bool_)
+        z = jnp.zeros_like(tr1)
+        o = jnp.ones_like(disc1)
+
+        tr1 = jnp.where(nd, z, tr1)
+        tr2 = jnp.where(nd, z, tr2)
+        acc1 = jnp.where(nd, z, acc1)
+        acc2 = jnp.where(nd, z, acc2)
+        disc1 = jnp.where(nd, o, disc1)
+        disc2 = jnp.where(nd, o, disc2)
+
+        # Future control variate strictly AFTER current decision t:
+        # acc_p holds future opponent centered noise accumulated since p's next decision;
+        # tr_p holds discounted lambda-trace starting at p's next decision.
+        cv1_future = -(gamma_f * acc1 + (gamma_f * disc1) * lam_f * tr1)
+        cv2_future = -(gamma_f * acc2 + (gamma_f * disc2) * lam_f * tr2)
+        cv_out = jnp.where(main1, cv1_future, cv2_future)
+
+        # Now fold step t's centered c_t into carries for earlier steps (< t):
+        c_p1 = jnp.where(main1, c_t, -c_t)
+        c_p2 = -c_p1
+        d1 = gamma_f * disc1
+        d2 = gamma_f * disc2
+
+        tot_c1 = c_p1 + gamma_f * acc1
+        tot_c2 = c_p2 + gamma_f * acc2
+        tr1_cur = tot_c1 + d1 * lam_f * tr1
+        tr2_cur = tot_c2 + d2 * lam_f * tr2
+
+        main2 = ~main1
+        tr1_n = jnp.where(main1, tr1_cur, tr1)
+        acc1_n = jnp.where(main1, z, tot_c1)
+        disc1_n = jnp.where(main1, o, d1)
+
+        tr2_n = jnp.where(main2, tr2_cur, tr2)
+        acc2_n = jnp.where(main2, z, tot_c2)
+        disc2_n = jnp.where(main2, o, d2)
+
+        return ((tr1_n, acc1_n, disc1_n), (tr2_n, acc2_n, disc2_n)), cv_out
+
+    z0 = jnp.zeros_like(c_f[0])
+    o0 = jnp.ones_like(c_f[0])
+    carry0 = ((z0, z0, o0), (z0, z0, o0))
+    _, cv_adv = jax.lax.scan(
+        _loop,
+        carry0,
+        (c_f, jnp.asarray(next_dones, dtype=jnp.bool_), jnp.asarray(mains, dtype=jnp.bool_)),
+        reverse=True,
+    )
+    return cv_adv
+
+
+def compute_adaptive_beta_star(
+    score_x: jnp.ndarray,
+    score_z: jnp.ndarray,
+    valid_mask: jnp.ndarray,
+    axis_name: Optional[str] = None,
+) -> jnp.ndarray:
+    """Distributed exact variance-minimizing VRPO gate beta* = clip(-Cov(X, Z) / (Var(Z) + 1e-8), 0, 1).
+
+    Reduces local sufficient statistics (sum_x, sum_z, sum_x2, sum_z2, sum_xz, sum_n) via lax.psum
+    when `axis_name` is provided (NEVER pmean of local covariances!).
+    """
+    m = jnp.asarray(valid_mask, dtype=jnp.float32)
+    x = jnp.where(m > 0.5, jnp.asarray(score_x, dtype=jnp.float32), 0.0)
+    z = jnp.where(m > 0.5, jnp.asarray(score_z, dtype=jnp.float32), 0.0)
+    sx = jnp.sum(x)
+    sz = jnp.sum(z)
+    sxz = jnp.sum(x * z)
+    sz2 = jnp.sum(z * z)
+    sn = jnp.sum(m)
+    if axis_name is not None:
+        sx = jax.lax.psum(sx, axis_name=axis_name)
+        sz = jax.lax.psum(sz, axis_name=axis_name)
+        sxz = jax.lax.psum(sxz, axis_name=axis_name)
+        sz2 = jax.lax.psum(sz2, axis_name=axis_name)
+        sn = jax.lax.psum(sn, axis_name=axis_name)
+    denom = jnp.maximum(sn, 1.0)
+    mx = sx / denom
+    mz = sz / denom
+    cov_xz = sxz / denom - mx * mz
+    var_z = jnp.maximum(sz2 / denom - mz * mz, 0.0)
+    beta_raw = -cov_xz / (var_z + 1e-8)
+    return jnp.clip(jnp.where(sn >= 2.0, beta_raw, 0.0), 0.0, 1.0)
 
 
 def ema_update_actor_params(reg_params: Any, cur_params: Any, tau: float = 0.008) -> Any:
