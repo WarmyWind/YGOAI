@@ -103,6 +103,7 @@ def build_p3_search_agent(
     t1_strict_cvar: bool = False,
     fork3_p12_thresh: float = 0.85,
     fork3_p3_min: float = 0.08,
+    exit_temp: float = 0.035,
     skip_msg_ids: tuple = (),
 ) -> HybridSearchAgent:
     if meta is None:
@@ -216,6 +217,7 @@ def build_p3_search_agent(
             k_lbs=k_worlds,
             c_prior=c_prior,
             opp_pessimism=opp_pessimism,
+            exit_temp=exit_temp,
             dynamic_risk=dynamic_risk,
             m_keep=m_keep,
             k_screen=k_screen,
@@ -245,6 +247,7 @@ def build_p3_search_agent(
             fork_tau=fork_tau,
             c_prior=c_prior,
             opp_pessimism=opp_pessimism,
+            exit_temp=exit_temp,
             dynamic_risk=dynamic_risk,
             m_keep=eff_m_keep,
             k_screen=k_screen,
@@ -270,6 +273,7 @@ def build_p3_search_agent(
             fork_tau=fork_tau,
             c_prior=c_prior,
             opp_pessimism=opp_pessimism,
+            exit_temp=exit_temp,
             dynamic_risk=dynamic_risk,
             **common_kw,
         )

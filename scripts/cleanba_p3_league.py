@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """P3 League Trainer: PFSP Opponent Pool + Exploiter + R-NaD/MMD + PTIE HL-Gauss + PBRS + Belief Head."""
+import gc
 import json
 import math
 import os
@@ -211,6 +212,11 @@ class Args:
     search_aux_stratified_reweight: bool = False
     search_aux_prefix: str = ""
     search_aux_zero_rstate: bool = False
+    search_aux_target_key: str = "pi_search"
+    search_aux_margin_weight: bool = False
+    search_aux_unified_opt: bool = False
+    search_aux_norm_cap: float = 0.20
+    search_aux_max_lambda: float = 0.10
     warmstart: bool = False
     resume_state: Optional[str] = None
     total_schedule_steps: int = 0
@@ -779,6 +785,7 @@ def rollout(
     )
     n_actors = args.num_actor_threads * len(args.actor_device_ids)
     cur_opp_name = None
+    cur_opp_cpu_id = None
     opp_vars = None
     cur_opp_meta = np.zeros((5,), dtype=np.float32)
     plr_seed_outcomes: dict = {}
@@ -795,6 +802,11 @@ def rollout(
         if isinstance(item, tuple) and len(item) >= 3:
             return item[0], item[1], np.asarray(item[2], dtype=np.float32).reshape((5,))
         return item[0], item[1], np.zeros((5,), dtype=np.float32)
+
+    def _materialize_opp_vars(ov_spec):
+        if isinstance(ov_spec, tuple) and len(ov_spec) == 3 and ov_spec[0] == "__cpu_lazy__":
+            return _attach_gpu_embed0(ov_spec[1], ov_spec[2], actor_device), id(ov_spec[1])
+        return ov_spec, None
 
     def _record_done_slice(
         c_main, mp_arr, is_sp_arr, c_deck, c_tp_arr, c_deal_arr, n_done, n_trunc, n_info,
@@ -877,16 +889,20 @@ def rollout(
             if opp_vars is None:
                 while not stop_event.is_set():
                     try:
-                        cur_opp_name, opp_vars, cur_opp_meta = _unpack_opp_item(opp_queue.get(timeout=0.2))
+                        cur_opp_name, ov_spec, cur_opp_meta = _unpack_opp_item(opp_queue.get(timeout=0.2))
+                        opp_vars, cur_opp_cpu_id = _materialize_opp_vars(ov_spec)
                         break
                     except queue.Empty:
                         continue
             else:
                 try:
                     new_name, new_ov, new_meta = _unpack_opp_item(opp_queue.get_nowait())
-                    if new_name != cur_opp_name:
+                    new_cpu_id = id(new_ov[1]) if (isinstance(new_ov, tuple) and len(new_ov) == 3 and new_ov[0] == "__cpu_lazy__") else None
+                    if new_name != cur_opp_name or (new_cpu_id is not None and new_cpu_id != cur_opp_cpu_id):
                         cur_opp_name = new_name
-                        opp_vars = new_ov
+                        # Release old ~185 MB opponent HBM buffer BEFORE allocating new opponent on device
+                        opp_vars = None
+                        opp_vars, cur_opp_cpu_id = _materialize_opp_vars(new_ov)
                         cur_opp_meta = new_meta
                         # D5: Clear stale opponent RNN hidden states on checkpoint swap
                         if use_double_buf:
@@ -1835,9 +1851,11 @@ def main():
         if apply_rnad:
             reg_logits_sg = jax.lax.stop_gradient(reg_logits)
             rnad_active_t = (~dones_t) & (is_sp.reshape((num_steps_mb, num_envs_mb)) | mains_t)
+            # P1-1 Fix: use frozen behavior policy `logits` (not mutable `new_logits`) so R-NaD reward
+            # targets stay invariant across multiple PPO epochs; differentiable MMD-KL remains below.
             shaped_rewards = compute_rnad_rewards(
                 shaped_rewards,
-                jax.lax.stop_gradient(new_logits).reshape((num_steps_mb, num_envs_mb, -1)),
+                jax.lax.stop_gradient(logits).reshape((num_steps_mb, num_envs_mb, -1)),
                 reg_logits_sg.reshape((num_steps_mb, num_envs_mb, -1)),
                 actions.reshape((num_steps_mb, num_envs_mb)),
                 mains_t, dones_t, eta=args.rnad_eta, clip_reg=args.rnad_clip, active_mask=rnad_active_t,
@@ -2223,8 +2241,13 @@ def main():
         s_ls = float(np.clip(args.search_aux_label_smooth, 0.0, 0.25))
         s_vc = float(max(0.0, args.search_aux_val_coef)) if args.use_obs_value else 0.0
         s_strat_rw = bool(args.search_aux_stratified_reweight)
+        s_margin_w = bool(args.search_aux_margin_weight)
+        s_unified = bool(args.search_aux_unified_opt)
+        s_norm_cap = float(max(0.0, args.search_aux_norm_cap))
+        s_max_lam = float(max(0.0, args.search_aux_max_lambda))
         s_use_raw_v = bool(args.use_raw_value_head)
         search_param_labels = _build_search_param_labels(init_params)
+        search_ov_mask = _is_actor_ov_leaf(init_params)
 
         def _mk_search_tx(lr):
             # P0-2 Fix: Adam is scale-invariant on disjoint stop-grad ObsValue/ObsRawValue leaves;
@@ -2237,13 +2260,20 @@ def main():
                 chain_ops.append(optax.masked(optax.scale(s_vc), _is_actor_ov_leaf))
             return optax.apply_if_finite(optax.chain(*chain_ops), max_consecutive_errors=20)
 
-        search_policy_tx = optax.inject_hyperparams(_mk_search_tx)(lr=float(args.learning_rate) * float(args.search_aux_coef))
-        search_tx = optax.multi_transform({"policy": search_policy_tx, "frozen": optax.set_to_zero()}, search_param_labels)
-        search_opt_state = jax.device_put(search_tx.init(init_params), learner_device)
-        if n_learners > 1:
-            search_opt_state = flax.jax_utils.replicate(search_opt_state, devices=learner_devices)
+        if s_unified:
+            search_tx = None
+            search_opt_state = jax.device_put(jnp.zeros((), dtype=jnp.float32), learner_device)
+            if n_learners > 1:
+                search_opt_state = flax.jax_utils.replicate(search_opt_state, devices=learner_devices)
+            print(f"[search-aux] Unified single-Actor-Adam enabled (norm_cap={s_norm_cap}, max_lambda={s_max_lam}; 0 separate opt_state HBM).", flush=True)
+        else:
+            search_policy_tx = optax.inject_hyperparams(_mk_search_tx)(lr=float(args.learning_rate) * float(args.search_aux_coef))
+            search_tx = optax.multi_transform({"policy": search_policy_tx, "frozen": optax.set_to_zero()}, search_param_labels)
+            search_opt_state = jax.device_put(search_tx.init(init_params), learner_device)
+            if n_learners > 1:
+                search_opt_state = flax.jax_utils.replicate(search_opt_state, devices=learner_devices)
 
-        def _search_aux_step(agent_state, s_opt_st, s_obs, s_rstate, s_pi, s_val, s_lr):
+        def _search_aux_step(agent_state, s_opt_st, s_obs, s_rstate, s_pi, s_val, s_lr, ppo_actor_gn):
             def _s_loss(params):
                 a_vars = {"params": params["actor"], "batch_stats": agent_state.batch_stats.get("actor", {})}
                 bsz = s_obs["global_"].shape[0]
@@ -2312,7 +2342,12 @@ def main():
                     bal_s = jnp.where(is_under_mc, bal_s * s_umc, bal_s)
                 valid_row = (jnp.sum(p_raw, axis=-1) > 0.5) & (jnp.sum(valid, axis=-1) > 1.5) & is_strat_s
                 agree = (tgt_top == jnp.argmax(jnp.where(a_mask, -1e9, logits), axis=-1))
-                w_row = jnp.where(valid_row, jnp.where(agree, 1.0, s_dw) * bal_s, 0.0)
+                if s_margin_w:
+                    top2_p = jax.lax.top_k(p_tgt, 2)[0]
+                    m_w = 0.25 + 0.75 * jnp.clip(top2_p[:, 0] - top2_p[:, 1], 0.0, 1.0)
+                else:
+                    m_w = 1.0
+                w_row = jnp.where(valid_row, jnp.where(agree, 1.0, s_dw) * bal_s * m_w, 0.0)
                 w_den = jnp.maximum(jnp.sum(w_row), 1.0)
                 kl_mean = jnp.sum(w_row * kl_vec) / w_den
                 agree_rate = jnp.sum(jnp.where(valid_row, agree.astype(jnp.float32), 0.0)) / jnp.maximum(jnp.sum(valid_row.astype(jnp.float32)), 1.0)
@@ -2349,6 +2384,40 @@ def main():
                 grads = jax.lax.pmean(grads, axis_name="local_devices")
                 kl_m = jax.lax.pmean(kl_m, axis_name="local_devices")
                 agr_m = jax.lax.pmean(agr_m, axis_name="local_devices")
+            if s_unified:
+                # P0-5 Fix: Unified single Actor Adam with adaptive gradient-norm cap; critic_train stays bit-untouched!
+                grads_pol = jax.tree.map(
+                    lambda g, lbl: g if lbl == "policy" else jnp.zeros_like(g),
+                    grads, search_param_labels,
+                )
+                s_gn = optax.global_norm(grads_pol)
+                lam_s = jnp.minimum(
+                    jnp.float32(s_max_lam),
+                    jnp.float32(s_norm_cap) * jnp.maximum(jnp.asarray(ppo_actor_gn, dtype=jnp.float32), 1e-4) / (s_gn + 1e-8),
+                )
+                grads_scaled = jax.tree.map(lambda g: g * lam_s, grads_pol)
+                cur_inners = dict(agent_state.opt_state.inner_states)
+                if "actor_train" in cur_inners:
+                    inj_a = cur_inners["actor_train"].inner_state
+                    cur_inners["actor_train"] = cur_inners["actor_train"]._replace(
+                        inner_state=inj_a._replace(hyperparams={"lr": jnp.asarray(s_lr, dtype=jnp.float32)})
+                    )
+                opt_st_in = agent_state.opt_state._replace(inner_states=cur_inners)
+                updates, new_opt_st = agent_state.tx.update(grads_scaled, opt_st_in, agent_state.params)
+                if s_vc > 0.0 and s_vc != 1.0:
+                    updates = jax.tree.map(lambda u, is_ov: u * s_vc if is_ov else u, updates, search_ov_mask)
+                updates = jax.tree.map(
+                    lambda u, lbl: u if lbl == "policy" else jnp.zeros_like(u),
+                    updates, search_param_labels,
+                )
+                new_p = optax.apply_updates(agent_state.params, updates)
+                # Preserve critic_train Adam moments & params 100% bit-exact untouched
+                new_inners = dict(new_opt_st.inner_states)
+                if "critic_train" in agent_state.opt_state.inner_states:
+                    new_inners["critic_train"] = agent_state.opt_state.inner_states["critic_train"]
+                new_opt_st = new_opt_st._replace(inner_states=new_inners)
+                new_p = {**new_p, "critic": agent_state.params["critic"]}
+                return agent_state.replace(params=new_p, opt_state=new_opt_st), s_opt_st, kl_m, agr_m
             inners = dict(s_opt_st.inner_states)
             if "policy" in inners:
                 inj = inners["policy"].inner_state
@@ -2359,7 +2428,7 @@ def main():
             return agent_state.replace(params=new_p), s_opt_st, kl_m, agr_m
 
         if n_learners > 1:
-            search_aux_fn = jax.pmap(_search_aux_step, axis_name="local_devices", devices=learner_devices, in_axes=(0, 0, 0, 0, 0, 0, None))
+            search_aux_fn = jax.pmap(_search_aux_step, axis_name="local_devices", devices=learner_devices, in_axes=(0, 0, 0, 0, 0, 0, None, None))
         else:
             search_aux_fn = jax.jit(_search_aux_step)
 
@@ -2390,16 +2459,19 @@ def main():
                 if search_seen_shards.get(p.name) == sig:
                     continue
                 with np.load(str(p), allow_pickle=False) as z:
-                    if "pi_search" not in z or "cards_" not in z:
+                    pi_key = str(args.search_aux_target_key or "pi_search")
+                    if pi_key not in z:
+                        pi_key = "pi_search"
+                    if pi_key not in z or "cards_" not in z:
                         if p.name in search_shard_chunks:
                             search_shard_chunks.pop(p.name, None)
                             changed = True
                         search_seen_shards[p.name] = sig
                         continue
-                    is_s = z["is_search"].astype(bool) if "is_search" in z else np.ones((len(z["pi_search"]),), dtype=bool)
+                    is_s = z["is_search"].astype(bool) if "is_search" in z else np.ones((len(z[pi_key]),), dtype=bool)
                     msg_ids_sh = z["actions_"][:, 0, 3].astype(np.int32)
                     is_strat_sh = (msg_ids_sh != 11) & (msg_ids_sh != 5)
-                    idx = np.nonzero(is_s & is_strat_sh & (np.sum(z["pi_search"], axis=-1) > 0.5))[0]
+                    idx = np.nonzero(is_s & is_strat_sh & (np.sum(z[pi_key].astype(np.float32), axis=-1) > 0.5))[0]
                     if len(idx) == 0:
                         if p.name in search_shard_chunks:
                             search_shard_chunks.pop(p.name, None)
@@ -2421,7 +2493,7 @@ def main():
                         ce_a = np.zeros((len(idx), cards_a.shape[1], 16), dtype=np.uint8)
                     mask_a = z["mask_"][idx].astype(np.uint8)
                     act_a = z["actions_"][idx].astype(np.uint8)
-                    pi_a = z["pi_search"][idx].astype(np.float32)
+                    pi_a = z[pi_key][idx].astype(np.float32)
                     if ce_a.shape[1] != cards_a.shape[1] or mask_a.shape[1] != cards_a.shape[1]:
                         raise ValueError(f"card axis mismatch: cards={cards_a.shape} ext={ce_a.shape} mask={mask_a.shape}")
                     if act_a.shape[1] != pi_a.shape[1]:
@@ -2528,7 +2600,7 @@ def main():
                 opp0 = league.sample_opponent(rng_pfsp)
                 opp_queues[-1].put((
                     opp0.name,
-                    league.get_gpu_actor_vars(opp0.name, device=a_dev, shared_embed0=per_device_embed0[a_dev]),
+                    ("__cpu_lazy__", opp0.actor_vars_cpu, per_device_embed0[a_dev]),
                     league.get_opp_cond_features(opp0.name),
                 ))
             else:
@@ -2965,8 +3037,12 @@ def main():
                         prepped_search_batches.append((s_obs_np, s_rs_np, s_pi_np, s_val_np))
             stats[0].block_until_ready()
             if do_search_aux:
+                _ppo_agn = float(stats[14][0].item()) if n_learners > 1 else float(stats[14].item())
+                _s_lr_eff = np.float32(eff_lr) if bool(args.search_aux_unified_opt) else s_lr_cur
                 for (s_obs_in, s_rs_in, s_pi_in, s_val_in) in prepped_search_batches:
-                    agent_state, search_opt_state, s_kl_j, s_ag_j = search_aux_fn(agent_state, search_opt_state, s_obs_in, s_rs_in, s_pi_in, s_val_in, s_lr_cur)
+                    agent_state, search_opt_state, s_kl_j, s_ag_j = search_aux_fn(
+                        agent_state, search_opt_state, s_obs_in, s_rs_in, s_pi_in, s_val_in, _s_lr_eff, np.float32(_ppo_agn)
+                    )
                     if n_learners > 1:
                         search_aux_last_kl = float(s_kl_j[0].item())
                         search_aux_last_agree = float(s_ag_j[0].item())
@@ -2978,22 +3054,17 @@ def main():
                         if search_aux_ema_agree <= 0.0
                         else (0.9 * search_aux_ema_agree + 0.1 * search_aux_last_agree)
                     )
+            elif search_aux_fn is not None and frac >= float(args.search_aux_stop_frac):
+                # Permanently finished search_aux phase (frac is monotonic): release HBM optimizer state & executable
+                search_opt_state = None
+                search_aux_fn = None
+                search_buf_data = None
+                gc.collect()
+                print(f"[search-aux] Stopped at frac={frac:.4f} >= {args.search_aux_stop_frac}; released HBM opt_state & shard buffer.", flush=True)
             actor_vars_gpu = get_actor_vars_for_dev_idx(agent_state, 0)
 
             updates_since_exp_reset += 1
             if learner_step < args.num_updates:
-                if args.concurrency:
-                    for d_idx in range(len(actor_devices)):
-                        dev_vars = get_actor_vars_for_dev_idx(agent_state, d_idx)
-                        for t_id in range(args.num_actor_threads):
-                            q_p = params_queues[d_idx * args.num_actor_threads + t_id]
-                            while True:
-                                try:
-                                    q_p.get_nowait()
-                                except queue.Empty:
-                                    break
-                            q_p.put(dev_vars)
-
                 if league is not None and not args.fixed_opponent and args.snapshot_interval > 0 and (learner_step % args.snapshot_interval == 0):
                     eff_upd = resumed_learner_step + learner_step
                     snap_name = f"{run_name}_u{eff_upd}"
@@ -3008,6 +3079,7 @@ def main():
                         if pruned > 0:
                             print(f"[league] Pruned {pruned} old snapshots (log-spaced retention, max {args.max_pool_snapshots}).", flush=True)
                     league.save_state(str(league_json_path))
+                    gc.collect()
 
                 pool_changed = 0
                 if args.league_pool_dir and args.pool_sync_interval > 0 and (learner_step % args.pool_sync_interval == 0):
@@ -3018,9 +3090,11 @@ def main():
                             save_actor_lite(f"{run_name}.actor_lite")
                         save_actor_lite(f"{run_name}.actor_lite", target_dir=Path(args.league_pool_dir))
                     pool_changed = sync_external_pool()
-                if args.search_aux_dir and args.pool_sync_interval > 0 and (learner_step % args.pool_sync_interval == 0):
+                if args.search_aux_dir and search_aux_fn is not None and args.pool_sync_interval > 0 and (learner_step % args.pool_sync_interval == 0):
                     sync_search_shards()
 
+                # Queue lazy CPU opponent swap BEFORE waking actor via params_queues so actor always consumes
+                # opp_queue immediately and never holds 2x opponent param trees on TPU/GPU HBM simultaneously.
                 if league is not None and not args.fixed_opponent and (pool_changed > 0 or (args.opp_swap_interval > 0 and (learner_step % args.opp_swap_interval == 0))):
                     for q_idx, q_o in enumerate(opp_queues):
                         opp_pick = league.sample_opponent(rng_pfsp)
@@ -3032,9 +3106,21 @@ def main():
                                 break
                         q_o.put((
                             opp_pick.name,
-                            league.get_gpu_actor_vars(opp_pick.name, device=a_dev, shared_embed0=per_device_embed0[a_dev]),
+                            ("__cpu_lazy__", opp_pick.actor_vars_cpu, per_device_embed0[a_dev]),
                             league.get_opp_cond_features(opp_pick.name),
                         ))
+
+                if args.concurrency:
+                    for d_idx in range(len(actor_devices)):
+                        dev_vars = get_actor_vars_for_dev_idx(agent_state, d_idx)
+                        for t_id in range(args.num_actor_threads):
+                            q_p = params_queues[d_idx * args.num_actor_threads + t_id]
+                            while True:
+                                try:
+                                    q_p.get_nowait()
+                                except queue.Empty:
+                                    break
+                            q_p.put(dev_vars)
 
             train_time = time.perf_counter() - t_tr0
             stats_vals = [float(x[0].item()) for x in stats] if n_learners > 1 else [float(x.item()) for x in stats]

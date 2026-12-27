@@ -291,13 +291,14 @@ class BeliefWorldSampler:
                 n_unseen = len(unseen)
                 unseen_counts = Counter(unseen)
 
-                def _hyp_at_least_one(k_copies: int) -> float:
-                    if k_copies <= 0 or n_unseen <= 0 or h_cnt <= 0:
+                def _hyp_at_least_one(k_copies: int, draw_n: Optional[int] = None) -> float:
+                    dn = h_cnt if draw_n is None else int(draw_n)
+                    if k_copies <= 0 or n_unseen <= 0 or dn <= 0:
                         return 0.02
-                    if k_copies > n_unseen - h_cnt:
+                    if k_copies > n_unseen - dn:
                         return 0.98
                     p0 = 1.0
-                    for _i in range(h_cnt):
+                    for _i in range(dn):
                         p0 *= float(n_unseen - k_copies - _i) / float(n_unseen - _i)
                     return float(np.clip(1.0 - p0, 0.02, 0.98))
 
@@ -306,13 +307,17 @@ class BeliefWorldSampler:
                     return float(np.log(pc / (1.0 - pc)))
 
                 n_ht_unseen = sum(1 for _c in unseen if _c in HANDTRAP_SET)
-                p_any_base = _hyp_at_least_one(n_ht_unseen)
+                p_any_base = _hyp_at_least_one(n_ht_unseen, draw_n=h_cnt)
                 any_ht_tilt = float(np.clip(np.exp(0.55 * (_logit(p_any_ht) - _logit(p_any_base))), 0.45, 2.2))
+                union_draw_n = h_cnt + (st_cnt if can_set_st else 0)
 
                 for j, code in enumerate(unseen):
                     p_c = self._code_threat_prob(code, tp)
                     if p_c is not None:
-                        p_b = _hyp_at_least_one(unseen_counts.get(code, 1))
+                        # P0-4 Fix: SETTABLE_STAPLE_CODES are supervised on hand U set_st in belief.py;
+                        # match baseline draw count (h_cnt + st_cnt) to eliminate hand-only hypergeom mismatch.
+                        dn_c = union_draw_n if (code in SETTABLE_STAPLE_CODES and st_cnt > 0) else h_cnt
+                        p_b = _hyp_at_least_one(unseen_counts.get(code, 1), draw_n=dn_c)
                         w_h[j] *= float(np.clip(np.exp(1.15 * (_logit(p_c) - _logit(p_b))), 0.25, 4.0))
                     if code in HANDTRAP_SET:
                         w_h[j] *= any_ht_tilt
@@ -332,13 +337,29 @@ class BeliefWorldSampler:
             if can_set_st and st_cnt > 0:
                 st_cands = [j for j, c in enumerate(unseen) if self.is_spell_trap.get(c, False)]
                 if len(st_cands) >= st_cnt:
+                    n_unseen_st = len(unseen)
+                    unseen_st_counts: Dict[int, int] = {}
+                    for _c in unseen:
+                        unseen_st_counts[_c] = unseen_st_counts.get(_c, 0) + 1
                     w_st = np.ones(len(st_cands), dtype=np.float64)
                     for k_i, u_idx in enumerate(st_cands):
                         c = unseen[u_idx]
                         p_c = self._code_threat_prob(c, tp) if c in SETTABLE_STAPLE_CODES else None
-                        if p_c is not None:
-                            w_st[k_i] *= np.exp(1.8 * (p_c - 0.5))
-                        w_st[k_i] *= np.exp(0.5 * (p_fd_st - 0.5))
+                        if p_c is not None and n_unseen_st > 0:
+                            kc = unseen_st_counts.get(c, 1)
+                            dn_st = min(n_unseen_st, max(1, h_cnt + st_cnt))
+                            if kc > n_unseen_st - dn_st:
+                                p_b_st = 0.98
+                            else:
+                                _p0 = 1.0
+                                for _ii in range(dn_st):
+                                    _p0 *= float(n_unseen_st - kc - _ii) / float(n_unseen_st - _ii)
+                                p_b_st = float(np.clip(1.0 - _p0, 0.02, 0.98))
+                            pc_c = float(np.clip(p_c, 0.02, 0.98))
+                            lo_c = float(np.log(pc_c / (1.0 - pc_c)))
+                            lo_b = float(np.log(p_b_st / (1.0 - p_b_st)))
+                            # P0-4 Fix: hypergeom-centered log-odds tilt (removed dead constant p_fd_st multiplier)
+                            w_st[k_i] *= float(np.clip(np.exp(1.15 * (lo_c - lo_b)), 0.25, 4.0))
                     picked_local = self._weighted_sample_indices(w_st, st_cnt, rng)
                     picked_st = {st_cands[x] for x in picked_local.tolist()}
                     w_st_codes = [unseen[j] for j in sorted(picked_st)]
@@ -558,7 +579,8 @@ class HybridSearchAgent:
                     return_obs_value=True, return_raw_value=use_raw_v,
                 )
                 # a_rets = (rn_pair, logits, obs_val[, obs_raw_val])
-                v_logits = a_rets[-1] if (use_raw_v and len(a_rets) >= 4) else a_rets[2]
+                # P0-2 Fix: RNNAgentP2 returns (rstate, logits, belief=None, obs_val[, obs_raw_val])
+                v_logits = a_rets[4] if (use_raw_v and len(a_rets) >= 5 and a_rets[4] is not None) else a_rets[3]
                 return hl_gauss.logits_to_value(v_logits)
 
             self._branch_actor_fns[b_sz] = _b_actor
@@ -959,6 +981,47 @@ class HybridSearchAgent:
         return rs_next, chosen_act, pi_search, float(np.max(q_scores)), meta
 
 
+def build_selection_aligned_exit_pi(
+    prior_probs: np.ndarray,
+    cand_acts: List[int],
+    q_scores: np.ndarray,
+    c_prior: float,
+    exit_temp: float = 0.035,
+    q_temp_legacy: float = 0.10,
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray, int]:
+    """Build ExIt distillation target strictly order-aligned with live search selection.
+
+    Live selection maximizes `final_scores = q_scores + c_prior * log(prior_probs[cand_acts])`.
+    Previously, `imp_logits = (q_scores - max)/q_temp + log_p` amplified log-prior weight by
+    `q_temp / c_prior` (2.5x-5.0x), inverting rankings on low-prior search discoveries.
+    Using `softmax((final_scores - max)/exit_temp)` strictly preserves `argmax(pi_search) == chosen_act`.
+    Returns `(pi_search, pi_search_legacy, final_scores, chosen_act)`.
+    """
+    q_arr = np.asarray(q_scores, dtype=np.float64)
+    log_p = np.log(np.maximum(np.asarray(prior_probs, dtype=np.float64)[cand_acts], 1e-8))
+    final_scores = q_arr + float(c_prior) * log_p
+    best_pos = int(np.argmax(final_scores))
+    chosen_act = int(cand_acts[best_pos])
+
+    et = max(float(exit_temp), 1e-4)
+    imp_logits = (final_scores - float(np.max(final_scores))) / et
+    imp_e = np.exp(np.clip(imp_logits, -40.0, 0.0))
+    imp_p = imp_e / max(float(imp_e.sum()), 1e-12)
+    pi_search = np.zeros_like(prior_probs, dtype=np.float32)
+    for idx_c, act_c in enumerate(cand_acts):
+        pi_search[int(act_c)] = np.float32(imp_p[idx_c])
+
+    leg_logits = (q_arr - float(np.max(q_arr))) / max(float(q_temp_legacy), 1e-3) + log_p
+    leg_logits = leg_logits - float(np.max(leg_logits))
+    leg_e = np.exp(np.clip(leg_logits, -40.0, 0.0))
+    leg_p = leg_e / max(float(leg_e.sum()), 1e-12)
+    pi_legacy = np.zeros_like(prior_probs, dtype=np.float32)
+    for idx_c, act_c in enumerate(cand_acts):
+        pi_legacy[int(act_c)] = np.float32(leg_p[idx_c])
+
+    return pi_search, pi_legacy, final_scores.astype(np.float32), chosen_act
+
+
 class MultiDepthTreeSearchAgent(HybridSearchAgent):
     """
     Phase 3C-v2: Zero-Recompile Multi-Depth Expectiminimax / Beam-PUCT Tree Search.
@@ -981,6 +1044,7 @@ class MultiDepthTreeSearchAgent(HybridSearchAgent):
         c_prior: float = 0.04,
         opp_pessimism: float = 0.50,
         q_temp: float = 0.10,
+        exit_temp: float = 0.035,
         dynamic_risk: bool = False,
         risk_v_hi: float = 0.55,
         risk_v_lo: float = -0.55,
@@ -993,6 +1057,7 @@ class MultiDepthTreeSearchAgent(HybridSearchAgent):
         self.c_prior = float(c_prior)
         self.opp_pessimism = float(opp_pessimism)
         self.q_temp = float(q_temp)
+        self.exit_temp = float(exit_temp)
         self.dynamic_risk = bool(dynamic_risk)
         self.risk_v_hi = float(risk_v_hi)
         self.risk_v_lo = float(risk_v_lo)
@@ -1052,7 +1117,8 @@ class MultiDepthTreeSearchAgent(HybridSearchAgent):
                     train=False, return_belief=False,
                     return_obs_value=True, return_raw_value=use_raw_v,
                 )
-                v_logits = a_rets[-1] if (use_raw_v and len(a_rets) >= 4) else a_rets[2]
+                # P0-2 Fix: RNNAgentP2 returns (rstate, logits, belief=None, obs_val[, obs_raw_val])
+                v_logits = a_rets[4] if (use_raw_v and len(a_rets) >= 5 and a_rets[4] is not None) else a_rets[3]
                 return hl_gauss.logits_to_value(v_logits)
 
             self._branch_actor_logits_fns[b_sz] = _b_actor_logits
@@ -1643,20 +1709,13 @@ class MultiDepthTreeSearchAgent(HybridSearchAgent):
             })
             return rs_next, chosen_act, pi_search, float(q_scores[best_pos]), meta
 
-        # Direct calibrated Q-value + log-prior selection (fixes over-damped q_span_floor)
-        log_p_cand = np.log(np.maximum(prior_probs[cand_acts], 1e-8))
-        final_scores = q_scores + self.c_prior * log_p_cand
-        best_pos = int(np.argmax(final_scores))
-        chosen_act = cand_acts[best_pos]
-
-        # ExIt policy improvement target pi_search over candidate actions
-        imp_logits = (q_scores - float(np.max(q_scores))) / max(self.q_temp, 1e-3) + log_p_cand
-        imp_shift = imp_logits - float(np.max(imp_logits))
-        imp_e = np.exp(np.clip(imp_shift, -40.0, 0.0))
-        imp_p = imp_e / max(float(imp_e.sum()), 1e-12)
-        pi_search = np.zeros_like(prior_probs)
-        for idx_c, act_c in enumerate(cand_acts):
-            pi_search[act_c] = imp_p[idx_c]
+        # P0-1 Fix: Selection-aligned ExIt target (strictly preserves argmax(pi_search) == chosen_act)
+        pi_search, pi_legacy, final_scores, chosen_act = build_selection_aligned_exit_pi(
+            prior_probs, cand_acts, q_scores, self.c_prior,
+            exit_temp=self.exit_temp, q_temp_legacy=self.q_temp,
+        )
+        p_sorted = np.sort(pi_search[cand_acts])[::-1]
+        top2_margin = float(p_sorted[0] - p_sorted[1]) if len(p_sorted) >= 2 else float(p_sorted[0])
 
         meta.update({
             "triggered": True,
@@ -1667,7 +1726,11 @@ class MultiDepthTreeSearchAgent(HybridSearchAgent):
             "turn": turn,
             "step_count": int(ps.get("step_count", 0)),
             "q_scores": [float(x) for x in q_scores],
+            "final_scores": [float(x) for x in final_scores],
+            "cand_priors": [float(prior_probs[a]) for a in cand_acts],
             "cand_acts": cand_acts,
+            "pi_search_legacy": pi_legacy,
+            "top2_margin": top2_margin,
             "max_forks": n_max_forks,
             "min_forks": n_min_forks,
         })
@@ -1819,7 +1882,8 @@ class ISPUCTSearchAgent(MultiDepthTreeSearchAgent):
                     train=False, return_belief=False,
                     return_obs_value=True, return_raw_value=use_raw_v,
                 )
-                v_logits = a_rets[-1] if (use_raw_v and len(a_rets) >= 4) else a_rets[2]
+                # P0-2 Fix: RNNAgentP2 returns (rstate, logits, belief=None, obs_val[, obs_raw_val])
+                v_logits = a_rets[4] if (use_raw_v and len(a_rets) >= 5 and a_rets[4] is not None) else a_rets[3]
                 return hl_gauss.logits_to_value(v_logits)
 
             self._branch_actor_logits_fns[b_sz] = _b_actor_logits
@@ -2548,19 +2612,13 @@ class ISPUCTSearchAgent(MultiDepthTreeSearchAgent):
             })
             return rs_next, chosen_act, pi_search, float(q_final[best_f]), meta
 
-        log_p_fin = np.log(np.maximum(prior_probs[finalist_acts], 1e-8))
-        final_scores = q_final + self.c_prior * log_p_fin
-        best_f = int(np.argmax(final_scores))
-        chosen_act = finalist_acts[best_f]
-
-        log_p_all = np.log(np.maximum(prior_probs[cand_acts_all], 1e-8))
-        imp_logits = (q_all - float(np.max(q_all))) / max(self.q_temp, 1e-3) + log_p_all
-        imp_shift = imp_logits - float(np.max(imp_logits))
-        imp_e = np.exp(np.clip(imp_shift, -40.0, 0.0))
-        imp_p = imp_e / max(float(imp_e.sum()), 1e-12)
-        pi_search = np.zeros_like(prior_probs)
-        for idx_c, act_c in enumerate(cand_acts_all):
-            pi_search[act_c] = imp_p[idx_c]
+        # P0-1 Fix: Selection-aligned ExIt target strictly supported on Stage-2 finalists
+        pi_search, pi_legacy, final_scores, chosen_act = build_selection_aligned_exit_pi(
+            prior_probs, finalist_acts, q_final, self.c_prior,
+            exit_temp=self.exit_temp, q_temp_legacy=self.q_temp,
+        )
+        p_sorted = np.sort(pi_search[finalist_acts])[::-1]
+        top2_margin = float(p_sorted[0] - p_sorted[1]) if len(p_sorted) >= 2 else float(p_sorted[0])
 
         meta.update({
             "triggered": True,
@@ -2570,8 +2628,12 @@ class ISPUCTSearchAgent(MultiDepthTreeSearchAgent):
             "spawn_ms": round(spawn_ms, 2),
             "turn": turn,
             "step_count": int(ps.get("step_count", 0)),
-            "q_scores": [float(x) for x in q_all],
-            "cand_acts": cand_acts_all,
+            "q_scores": [float(x) for x in q_final],
+            "final_scores": [float(x) for x in final_scores],
+            "cand_priors": [float(prior_probs[a]) for a in finalist_acts],
+            "cand_acts": finalist_acts,
+            "pi_search_legacy": pi_legacy,
+            "top2_margin": top2_margin,
             "max_forks": n_my_exp,
             "min_forks": n_opp_exp,
             "n_branches": total_branches_used,
@@ -2701,7 +2763,8 @@ class SequentialHalvingTreeSearchAgent(MultiDepthTreeSearchAgent):
                     train=False, return_belief=False,
                     return_obs_value=True, return_raw_value=use_raw_v,
                 )
-                v_logits = a_rets[-1] if (use_raw_v and len(a_rets) >= 4) else a_rets[2]
+                # P0-2 Fix: RNNAgentP2 returns (rstate, logits, belief=None, obs_val[, obs_raw_val])
+                v_logits = a_rets[4] if (use_raw_v and len(a_rets) >= 5 and a_rets[4] is not None) else a_rets[3]
                 return hl_gauss.logits_to_value(v_logits)
 
             self._branch_actor_logits_fns[b_sz] = _b_actor_logits
@@ -3202,20 +3265,13 @@ class SequentialHalvingTreeSearchAgent(MultiDepthTreeSearchAgent):
             })
             return rs_next, chosen_act, pi_search, float(q_scores[best_pos]), meta
 
-        # Direct calibrated Q-value + log-prior selection strictly over Stage-2 finalists
-        log_p_fin = np.log(np.maximum(prior_probs[finalist_acts], 1e-8))
-        final_scores = q_scores + self.c_prior * log_p_fin
-        best_pos = int(np.argmax(final_scores))
-        chosen_act = finalist_acts[best_pos]
-
-        # Safeguard #3: Scale-consistent ExIt target pi_search strictly supported on Stage-2 finalists
-        imp_logits = (q_scores - float(np.max(q_scores))) / max(self.q_temp, 1e-3) + log_p_fin
-        imp_shift = imp_logits - float(np.max(imp_logits))
-        imp_e = np.exp(np.clip(imp_shift, -40.0, 0.0))
-        imp_p = imp_e / max(float(imp_e.sum()), 1e-12)
-        pi_search = np.zeros_like(prior_probs)
-        for idx_c, act_c in enumerate(finalist_acts):
-            pi_search[act_c] = imp_p[idx_c]
+        # P0-1 Fix: Selection-aligned ExIt target strictly supported on Stage-2 finalists
+        pi_search, pi_legacy, final_scores, chosen_act = build_selection_aligned_exit_pi(
+            prior_probs, finalist_acts, q_scores, self.c_prior,
+            exit_temp=self.exit_temp, q_temp_legacy=self.q_temp,
+        )
+        p_sorted = np.sort(pi_search[finalist_acts])[::-1]
+        top2_margin = float(p_sorted[0] - p_sorted[1]) if len(p_sorted) >= 2 else float(p_sorted[0])
 
         meta.update({
             "triggered": True,
@@ -3226,7 +3282,11 @@ class SequentialHalvingTreeSearchAgent(MultiDepthTreeSearchAgent):
             "turn": turn,
             "step_count": int(ps.get("step_count", 0)),
             "q_scores": [float(x) for x in q_scores],
+            "final_scores": [float(x) for x in final_scores],
+            "cand_priors": [float(prior_probs[a]) for a in finalist_acts],
             "cand_acts": finalist_acts,
+            "pi_search_legacy": pi_legacy,
+            "top2_margin": top2_margin,
             "max_forks": n_max_forks,
             "min_forks": n_min_forks,
             "n_3way_forks": n_3way_forks,

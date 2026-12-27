@@ -89,6 +89,8 @@ def play_selfplay_tree_game(
     n_steps = 0
     n_trig = 0
     n_dis = 0
+    n_align_ok = 0
+    n_align_tot = 0
     sms_list: List[float] = []
     stages: Dict[str, int] = {}
     deck_pair = np.asarray([i0, i1], dtype=np.int32)
@@ -109,7 +111,9 @@ def play_selfplay_tree_game(
         if meta.get("triggered", False):
             n_trig += 1
             sms_list.append(float(meta.get("search_ms", 0.0)))
-            if int(meta.get("chosen_act", -1)) != int(meta.get("greedy_act", -1)):
+            chosen_a = int(meta.get("chosen_act", -1))
+            greedy_a = int(meta.get("greedy_act", -1))
+            if chosen_a != greedy_a:
                 n_dis += 1
             msg_id = int(obs["actions_"][0, 3])
             if msg_id not in (5, 11) and n_opts >= 2:
@@ -118,6 +122,26 @@ def play_selfplay_tree_game(
                 pi_pad[:k_copy] = np.asarray(pi_s[:k_copy], dtype=np.float32)
                 if float(pi_pad.sum()) > 0.5 and bool(np.all(np.isfinite(pi_pad))):
                     pi_pad /= float(pi_pad.sum())
+                    if chosen_a >= 0 and chosen_a < max_opts:
+                        n_align_tot += 1
+                        if int(np.argmax(pi_pad)) == chosen_a:
+                            n_align_ok += 1
+                    pi_leg_raw = meta.get("pi_search_legacy")
+                    pi_leg_pad = np.zeros((max_opts,), dtype=np.float16)
+                    if pi_leg_raw is not None:
+                        kl_c = min(len(pi_leg_raw), max_opts)
+                        pl_tmp = np.asarray(pi_leg_raw[:kl_c], dtype=np.float32)
+                        if float(pl_tmp.sum()) > 0.5 and bool(np.all(np.isfinite(pl_tmp))):
+                            pl_tmp = pl_tmp / float(pl_tmp.sum())
+                            pi_leg_pad[:kl_c] = pl_tmp.astype(np.float16)
+                    else:
+                        pi_leg_pad[:] = pi_pad.astype(np.float16)
+                    qs_meta = meta.get("q_scores") or []
+                    qs_sorted = sorted((float(q) for q in qs_meta), reverse=True)
+                    q_best = np.float32(qs_sorted[0]) if qs_sorted else np.float32(v_s)
+                    q_second = np.float32(qs_sorted[1]) if len(qs_sorted) >= 2 else q_best
+                    p_sorted = np.sort(pi_pad)[::-1]
+                    t2_margin = np.float32(meta.get("top2_margin", float(p_sorted[0] - p_sorted[1]) if len(p_sorted) >= 2 else float(p_sorted[0])))
                     dyn = obs["dyn_"].copy() if "dyn_" in obs else np.zeros((48,), dtype=np.uint8)
                     ce = obs["card_ext_"].copy() if "card_ext_" in obs else np.zeros((obs["cards_"].shape[0], 16), dtype=np.uint8)
                     rs_1d = _extract_rstate_1d(rs_pre)
@@ -128,12 +152,20 @@ def play_selfplay_tree_game(
                             obs["actions_"].copy(), obs["h_actions_"].copy(), obs["mask_"].copy(),
                             rs_1d, pi_pad, deck_pair, np.int32(tp), ce,
                         )
-                        pending.append((rec, float(np.clip(v_pi, -1.0, 1.0)), tp))
+                        extra_meta = {
+                            "pi_search_legacy": pi_leg_pad,
+                            "chosen_act": np.int32(chosen_a),
+                            "greedy_act": np.int32(greedy_a),
+                            "top2_margin": t2_margin,
+                            "q_best": q_best,
+                            "q_second": q_second,
+                        }
+                        pending.append((rec, float(np.clip(v_pi, -1.0, 1.0)), tp, extra_meta))
         obs, _rew, done, info = sess.step(act)
 
     winner = int(info.get("winner", -1))
     is_draw = winner not in (0, 1)
-    return pending, winner, is_draw, n_steps, n_trig, n_dis, sms_list, stages
+    return pending, winner, is_draw, n_steps, n_trig, n_dis, sms_list, stages, n_align_ok, n_align_tot
 
 
 def main():
@@ -180,6 +212,7 @@ def main():
     ap.add_argument("--tau-m", type=float, default=0.45)
     ap.add_argument("--tau-h", type=float, default=0.40)
     ap.add_argument("--c-prior", type=float, default=0.04)
+    ap.add_argument("--exit-temp", type=float, default=0.035, help="Selection-aligned ExIt softmax temp over final_scores")
     ap.add_argument("--opp-pessimism", type=float, default=0.50)
     ap.add_argument("--dynamic-risk", action="store_true", default=False)
     ap.add_argument("--gumbel-temp", type=float, default=0.15)
@@ -220,6 +253,7 @@ def main():
         m_cand=args.m_cand, k_worlds=args.k_worlds, k_t1=args.k_t1,
         tree_forks=args.tree_forks, tree_plies=args.tree_plies,
         fork_tau=args.fork_tau, c_prior=args.c_prior, opp_pessimism=args.opp_pessimism,
+        exit_temp=args.exit_temp,
         max_root_abs_v=args.max_root_abs_v, max_replay_ms=args.max_replay_ms,
         skip_msg_ids=skip_ids, dynamic_risk=args.dynamic_risk,
         m_keep=args.m_keep, k_screen=args.k_screen, screen_plies=args.screen_plies,
@@ -250,7 +284,7 @@ def main():
     sum_p = (repo / "scripts" / args.summary_json).resolve() if not Path(args.summary_json).is_absolute() else Path(args.summary_json)
     buf = ShardBuffer(out_npz)
     t0 = time.perf_counter()
-    tot_steps = tot_trig = tot_dis = n_draws = n_games = 0
+    tot_steps = tot_trig = tot_dis = n_draws = n_games = tot_align_ok = tot_align_tot = 0
     all_sms: List[float] = []
     stage_tot: Dict[str, int] = {}
     lock = threading.Lock()
@@ -265,10 +299,10 @@ def main():
         return w / float(w.sum())
     canon_probs = _pool_probs(canon_pool)
     var_probs = _pool_probs(var_pool)
-    print(f"[TreeV2Shards] ckpt={ckpt_p.name} pool={len(pool)} m={args.m_cand} k={args.k_worlds} F={args.tree_forks} plies={args.tree_plies} max_replay_ms={args.max_replay_ms} skip_msg_ids={skip_ids} boost={sorted(boost_set)}x{boost_m:.2f} workers={n_workers} thr/w={n_thr} target={args.target_samples} max_min={args.max_minutes}", flush=True)
+    print(f"[TreeV2Shards] ckpt={ckpt_p.name} pool={len(pool)} m={args.m_cand} k={args.k_worlds} F={args.tree_forks} plies={args.tree_plies} c_prior={args.c_prior} exit_t={args.exit_temp} max_replay_ms={args.max_replay_ms} skip_msg_ids={skip_ids} boost={sorted(boost_set)}x{boost_m:.2f} workers={n_workers} thr/w={n_thr} target={args.target_samples} max_min={args.max_minutes}", flush=True)
 
     def _run_worker(w_idx: int):
-        nonlocal tot_steps, tot_trig, tot_dis, n_draws, n_games
+        nonlocal tot_steps, tot_trig, tot_dis, n_draws, n_games, tot_align_ok, tot_align_tot
         sess_w = _make_sess()
         rng_w = np.random.default_rng(args.seed_offset + w_idx * 1000003)
         while True:
@@ -290,16 +324,17 @@ def main():
                 else:
                     d1, i1 = var_pool[int(rng_w.choice(len(var_pool), p=var_probs))]
             seed = args.seed_offset + g_idx * 997 + 17
-            pending, winner, is_draw, ns, nt, nd, sms, stages = play_selfplay_tree_game(
+            pending, winner, is_draw, ns, nt, nd, sms, stages, a_ok, a_tot = play_selfplay_tree_game(
                 sess_w, agent, d0, d1, i0, i1, seed, rng_w, n_opts, args.gumbel_temp, args.gumbel_max_turn
             )
             with lock:
-                for rec, v_s, tp in pending:
+                for rec, v_s, tp, ex_meta in pending:
                     z_out = 0.0 if is_draw else (1.0 if winner == tp else -1.0)
-                    buf.add_records([rec], v_s, z_out, is_search=1, tag="t1")
+                    buf.add_records([rec], v_s, z_out, is_search=1, tag="t1", extra=ex_meta)
                 n_games += 1
                 n_draws += int(is_draw)
                 tot_steps += ns; tot_trig += nt; tot_dis += nd
+                tot_align_ok += a_ok; tot_align_tot += a_tot
                 all_sms.extend(sms)
                 for sk, sv in stages.items():
                     stage_tot[sk] = stage_tot.get(sk, 0) + sv
@@ -328,6 +363,9 @@ def main():
         "n_games": n_games, "n_draws": n_draws, "n_search": buf.n_search,
         "tot_steps": tot_steps, "tot_triggers": tot_trig, "tot_disagree": tot_dis,
         "disagree_rate": round(tot_dis / max(tot_trig, 1), 4),
+        "selection_align_rate": round(tot_align_ok / max(tot_align_tot, 1), 6),
+        "exit_temp": float(args.exit_temp),
+        "c_prior": float(args.c_prior),
         "avg_search_ms": round(float(np.mean(all_sms)), 2) if all_sms else 0.0,
         "z_mean": round(float(zs.mean()), 4) if len(zs) else 0.0,
         "z_pos_frac": round(float((zs > 0.5).mean()), 4) if len(zs) else 0.0,

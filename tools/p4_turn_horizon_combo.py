@@ -992,12 +992,13 @@ class ShardBuffer:
                 "rstate", "pi_search", "v_search", "z_outcome", "info_deck", "info_to_play", "is_search",
             )
         }
+        self.extra_cols: Dict[str, List] = {}
         self.n_t1 = 0
         self.n_t2_break = 0
         self.n_otk = 0
         self.n_anchor = 0
 
-    def add_records(self, recs: List[tuple], v_s: float, z_out: float, is_search: int, tag: str):
+    def add_records(self, recs: List[tuple], v_s: float, z_out: float, is_search: int, tag: str, extra: Optional[Dict[str, Any]] = None):
         v_c = np.float32(np.clip(v_s, -1.15, 1.15))
         z_c = np.float32(z_out)
         for rec in recs:
@@ -1019,6 +1020,9 @@ class ShardBuffer:
             self.cols["info_deck"].append(rec[8])
             self.cols["info_to_play"].append(rec[9])
             self.cols["is_search"].append(np.uint8(is_search))
+            if extra:
+                for ek, ev in extra.items():
+                    self.extra_cols.setdefault(ek, []).append(ev)
         k = len(recs)
         if tag == "t1":
             self.n_t1 += k
@@ -1053,6 +1057,10 @@ class ShardBuffer:
             "info_to_play": np.asarray(self.cols["info_to_play"], dtype=np.int32),
             "is_search": np.asarray(self.cols["is_search"], dtype=np.uint8),
         }
+        for ek, vals in self.extra_cols.items():
+            if len(vals) == n_tot:
+                arr = np.stack(vals) if isinstance(vals[0], np.ndarray) else np.asarray(vals)
+                ds[ek] = arr
         self.out_npz.parent.mkdir(parents=True, exist_ok=True)
         tmp_p = self.out_npz.with_name(f".{self.out_npz.name}.tmp")
         with open(tmp_p, "wb") as f_out:

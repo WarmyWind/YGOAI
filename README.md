@@ -296,8 +296,8 @@ YGOAI/
      --deck ../assets/deck_md_2026 --prior-file ../assets/embeddings/md_card_priors_bge_256.npz \
      --checkpoint ../checkpoints/s4_d512_8l_w14_phaseC_ws16.flax_model \
      --m1.num-layers 8 --m1.num-channels 512 --m1.critic-num-layers 4 --m1.stop-grad-obs-value \
-     --max-options 96 --max-cards 64 --n-history-actions 128 --local-num-envs 64 --num-steps 128 \
-     --num-minibatches 32 --grad-accum-steps 8 --update-epochs 1 --total-timesteps 131072
+     --max-options 96 --max-cards 64 --n-history-actions 128 --local-num-envs 64 --num-actor-threads 1 --num-steps 128 \
+     --num-minibatches 32 --grad-accum-steps 8 --update-epochs 1 --actor-freeze-updates 0 --total-timesteps 131072
 
    # Or preview multi-chip Cloud TPU (v5litepod-4) CLI & GCS staging without provisioning any TPU VM:
    python3 tools/gcp_tpu_worker.py \

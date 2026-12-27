@@ -210,10 +210,82 @@ def check_rand_v3_against_schema_v2():
     )
 
 
+def check_lazy_opp_hbm_ordering() -> None:
+    """Prevent single-chip TPU/GPU E0101 HBM OOM on snapshot updates:
+    1. opp_queues must transport CPU-only ('__cpu_lazy__', ...) handles, never eager device_put trees;
+    2. rollout_worker must drop old opp_vars=None before calling _materialize_opp_vars;
+    3. snapshot save & opp_queues.put must occur BEFORE params_queues.put wakes the actor thread."""
+    src = (REPO / "scripts/cleanba_p3_league.py").read_text(encoding="utf-8")
+    assert '"__cpu_lazy__"' in src, "Missing lazy CPU opponent queue transport in cleanba_p3_league.py"
+    assert "_attach_gpu_embed0(ov_spec[1], ov_spec[2], actor_device)" in src, (
+        "_materialize_opp_vars must bind actor_device (rollout parameter name)"
+    )
+    assert "opp_vars = None\n                        opp_vars, cur_opp_cpu_id = _materialize_opp_vars(new_ov)" in src, (
+        "rollout_worker must free old opp_vars=None before allocating new opponent on device"
+    )
+    loop_blk = src[src.index("updates_since_exp_reset += 1"):src.index("train_time = time.perf_counter() - t_tr0")]
+    i_snap = loop_blk.index("args.snapshot_interval > 0")
+    i_opp = loop_blk.index("for q_idx, q_o in enumerate(opp_queues):")
+    i_par = loop_blk.index("q_p = params_queues[")
+    assert i_snap < i_opp < i_par, (
+        f"Expected snapshot ({i_snap}) < opp_queues.put ({i_opp}) < params_queues.put ({i_par}) to avoid HBM race!"
+    )
+
+
+def check_tier0_codex_invariants() -> None:
+    """Lock all Tier 0 P0-1..P0-5 fixes from independent RL expert audit:
+    1. P0-1: build_selection_aligned_exit_pi strictly satisfies argmax(pi_search) == chosen_act even
+       on adversarial low-prior discovery (p_A/p_B=4, Q_B - Q_A = 0.09, c_prior=0.04) where legacy inverts;
+       and all 3 search agents call build_selection_aligned_exit_pi instead of legacy (q-max)/q_temp+log_p.
+    2. P0-2: all 4 _b_obs_val sites index a_rets[3] (obs_val), never a_rets[2] (belief=None).
+    3. P0-3: eval_openworld_heldout.py defaults sample_seed_offset=0 and supports independent opp_stochastic.
+    4. P0-4: BeliefWorldSampler matches hand U set_st draw count for SETTABLE_STAPLE_CODES and removes dead p_fd_st.
+    5. P0-5 / P1-1: R-NaD uses frozen behavior logits (not mutable new_logits); unified Actor Adam preserves critic_train."""
+    sp = (REPO / "ygoai/rl/jax/search_p3.py").read_text(encoding="utf-8")
+    assert "def build_selection_aligned_exit_pi(" in sp
+    assert sp.count("build_selection_aligned_exit_pi(") >= 4, "All 3 search agents must call build_selection_aligned_exit_pi"
+    assert "/ max(self.q_temp, 1e-3) + log_p" not in sp, "Legacy prior-overweighting formula still active in search_p3.py!"
+    assert "else a_rets[2]" not in sp, "Latent _b_obs_val None-index bug still present in search_p3.py!"
+    assert sp.count("else a_rets[3]") == 4, f"Expected all 4 _b_obs_val sites to index a_rets[3], got {sp.count('else a_rets[3]')}"
+    assert "np.exp(0.5 * (p_fd_st - 0.5))" not in sp, "Dead constant p_fd_st multiplier still present in BeliefWorldSampler!"
+    assert "union_draw_n" in sp and "SETTABLE_STAPLE_CODES" in sp
+
+    # Live pure-Python numerical verification of P0-1 adversarial case (p_A=0.60, p_B=0.15, dQ=0.09, c_prior=0.04)
+    import math
+    c_prior, exit_t, q_leg_t = 0.04, 0.035, 0.10
+    p_a, p_b = 0.60, 0.15
+    q_a, q_b = 0.00, 0.09
+    fs_a = q_a + c_prior * math.log(p_a)
+    fs_b = q_b + c_prior * math.log(p_b)
+    assert fs_b > fs_a, "Adversarial test premise: live search must prefer low-prior discovery B"
+    m_fs = max(fs_a, fs_b)
+    ea, eb = math.exp((fs_a - m_fs) / exit_t), math.exp((fs_b - m_fs) / exit_t)
+    pi_b_new = eb / (ea + eb)
+    assert pi_b_new > 0.65, f"Selection-aligned target must strongly prefer B, got {pi_b_new:.4f}"
+    la = (q_a - q_b) / q_leg_t + math.log(p_a)
+    lb = (q_b - q_b) / q_leg_t + math.log(p_b)
+    pi_b_old = math.exp(lb - max(la, lb)) / (math.exp(la - max(la, lb)) + math.exp(lb - max(la, lb)))
+    assert pi_b_old < 0.45, f"Sanity check: legacy formula should have inverted B (<0.45), got {pi_b_old:.4f}"
+
+    ow = (REPO / "tools/eval_openworld_heldout.py").read_text(encoding="utf-8")
+    assert '"--sample-seed-offset", type=int, default=0' in ow
+    assert '"--opp-stochastic"' in ow
+    assert "seed_base + 5000" not in ow
+
+    cl = (REPO / "scripts/cleanba_p3_league.py").read_text(encoding="utf-8")
+    rnad_blk = cl[cl.index("if apply_rnad:"):cl.index("if apply_mmd:")]
+    assert "jax.lax.stop_gradient(logits).reshape(" in rnad_blk, "R-NaD must use frozen behavior logits, not mutable new_logits!"
+    assert "jax.lax.stop_gradient(new_logits)" not in rnad_blk
+    assert "search_aux_unified_opt" in cl and "search_aux_target_key" in cl
+    assert 'new_p = {**new_p, "critic": agent_state.params["critic"]}' in cl
+
+
 if __name__ == "__main__":
     check_lf_and_compile()
     check_cleanba_and_worker()
     check_search_and_eval()
     check_rand_v3_against_schema_v2()
+    check_lazy_opp_hbm_ordering()
+    check_tier0_codex_invariants()
     print("ALL_W15_REDTEAM_INVARIANT_CHECKS_PASS")
 

@@ -101,12 +101,14 @@ def run_paired_unseen_match(
     num_pairs: int = 120,
     seed_base: int = 81000,
     stochastic: bool = False,
+    stochastic_b: Optional[bool] = None,
     choose_turn_order: bool = True,
     max_ep_steps: int = 2000,
     batch_pairs: int = 16,
 ) -> Dict[str, Any]:
     """Paired CRN seat-swapped head-to-head purely on held-out unseen deck variants."""
     rng = np.random.default_rng(seed_base)
+    stoch_b = stochastic if stochastic_b is None else bool(stochastic_b)
     n_decks = len(test_decks)
     pairs: List[Tuple[Dict[str, str], Dict[str, str], int]] = []
     # Guarantee every held-out deck appears evenly as both Deck 0 and Deck 1
@@ -121,7 +123,7 @@ def run_paired_unseen_match(
         pairs.append((d0, d1, deal_seed))
 
     step_a = model_a.build_step_fn(stochastic=stochastic)
-    step_b = model_b.build_step_fn(stochastic=stochastic)
+    step_b = model_b.build_step_fn(stochastic=stoch_b)
 
     all_a_scores: List[float] = []
     all_a_scores_19: List[float] = []
@@ -619,6 +621,8 @@ def main():
     ap.add_argument("--num-pairs", type=int, default=120, help="Paired CRN duels per mode (x2 games)")
     ap.add_argument("--diag-episodes", type=int, default=120, help="Self-play diagnostic episodes on unseen decks")
     ap.add_argument("--seed-base", type=int, default=81000)
+    ap.add_argument("--sample-seed-offset", type=int, default=0, help="Seed offset for sample H2H vs argmax (default 0 = identical deals/pairings; use 5000 for legacy W14/W15 reproduction)")
+    ap.add_argument("--opp-stochastic", choices=["match", "argmax", "sample"], default="match", help="Opponent decoding mode independent of model_a")
     ap.add_argument("--skip-sample", action="store_true")
     ap.add_argument("--skip-diag", action="store_true")
     ap.add_argument("--toggle-domain-rand", action="store_true", default=False)
@@ -662,15 +666,18 @@ def main():
 
     if args.ckpt_b:
         model_b = _load(args.ckpt_b, args.meta_b)
+        opp_b_arg = None if args.opp_stochastic == "match" else (args.opp_stochastic == "sample")
         result["h2h_argmax"] = run_paired_unseen_match(
             model_a, model_b, test_decks,
             num_pairs=args.num_pairs, seed_base=args.seed_base, stochastic=False,
+            stochastic_b=opp_b_arg,
             choose_turn_order=(not args.no_choose_turn_order),
         )
         if not args.skip_sample:
             result["h2h_sample"] = run_paired_unseen_match(
                 model_a, model_b, test_decks,
-                num_pairs=args.num_pairs, seed_base=args.seed_base + 5000, stochastic=True,
+                num_pairs=args.num_pairs, seed_base=args.seed_base + int(args.sample_seed_offset), stochastic=True,
+                stochastic_b=opp_b_arg,
                 choose_turn_order=(not args.no_choose_turn_order),
             )
 
