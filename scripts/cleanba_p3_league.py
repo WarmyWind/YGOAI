@@ -1445,7 +1445,7 @@ def main():
     to_mult = float(args.turn_order_lr_mult)
     al_mult = float(args.added_layers_lr_mult)
     al_start = int(args.added_layers_start_idx)
-    al_end = int(args.num_layers)
+    al_end = int(args.m1.num_layers)
     def _is_actor_pc_leaf(tree):
         def _walk(node, path):
             if isinstance(node, dict):

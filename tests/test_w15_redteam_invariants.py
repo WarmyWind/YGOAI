@@ -305,6 +305,8 @@ def check_vrpo_and_plasticity_invariants() -> None:
     cl = (REPO / "scripts/cleanba_p3_league.py").read_text(encoding="utf-8")
     assert "added_layers_lr_mult: float = 1.0" in cl
     assert "added_layers_start_idx: int = 6" in cl
+    assert "al_end = int(args.m1.num_layers)" in cl
+    assert "args.num_layers" not in cl, "Args has m1.num_layers, never top-level args.num_layers!"
     assert "def _is_actor_added_layer_leaf(" in cl
     assert "range(al_start, al_end)" in cl, "Must bound added layers strictly below num_layers to exclude history layers!"
 
