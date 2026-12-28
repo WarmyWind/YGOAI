@@ -5,13 +5,13 @@
 [![Simulator](https://img.shields.io/badge/Simulator-Open--Source%20ygoenv%20%2F%20OCGCore-green.svg)](#repository-structure--open-source-reproduction)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **TL;DR** — **YGOAI** is an open-source academic reinforcement learning system written in pure **JAX / Flax / Optax** for mastering **modern competitive trading card games (Yu-Gi-Oh!)** inside the open-source C++ `ygoenv` / OCGCore simulator. In the research tradition of OpenSpiel, Hanabi, Poker (Pluribus), and Stratego (DeepNash), we combine an **asymmetric Transformer + GRU Actor-Critic (`8L/4L, d=512, ~78.5M` trainable parameters)**, **R-NaD + MMD-KL self-play league training**, **calibrated hidden-information belief modeling**, and **Perfect-Information Monte Carlo (PIMC) determinized tree search + Expert Iteration (ExIt)** verified across both **Cloud TPU v5e (`~3,796 SPS`, `5.33 GiB` HBM)** and **single-GPU NVIDIA CUDA/JAX (`388.1 SPS` on RTX 3090, `env_time < 0.5%`, `0 NaN`)** over **`2.24B+` cumulative environment steps**.
+> **TL;DR** — **YGOAI** is an open-source academic reinforcement learning system written in pure **JAX / Flax / Optax** for mastering **modern competitive trading card games (Yu-Gi-Oh!)** inside the open-source C++ `ygoenv` / OCGCore simulator. In the research tradition of OpenSpiel, Hanabi, Poker (Pluribus), and Stratego (DeepNash), we combine an **asymmetric Transformer + GRU Actor-Critic (`8L/4L, d=512, ~78.5M` trainable parameters)**, **R-NaD + MMD-KL self-play league training**, **calibrated hidden-information belief modeling**, and **Perfect-Information Monte Carlo (PIMC) determinized tree search + Expert Iteration (ExIt)** verified across both **Cloud TPU v5e (`~3,796 SPS`, `5.33 GiB` HBM)** and **single-GPU NVIDIA CUDA/JAX (`1,763.7 SPS` on `1x H100 80GB HBM3` — `4.54x` RTX 3090's `388.1 SPS`, `0 NaN`, `0` Lua errors)** over **`2.24B+` cumulative environment steps**.
 
 ### Verification & Reproducibility Quick Links
 
 - **Public Wave 14 Baseline Checkpoint (`d=512 8L/4L, 450M` steps) & SHA256 Assets**: **[GitHub Release `v0.1-w14-baseline`](https://github.com/WarmyWind/YGOAI/releases/tag/v0.1-w14-baseline)**
-- **Raw Unmodified Evaluation JSONs, `150M`-Step Training Logs & Reproduction Guide**: **[`results/REPRODUCE.md`](results/REPRODUCE.md)** & **[`results/`](results/)**
-- **Single-GPU CUDA/JAX Benchmark (`RTX 3090`) & Focused `1x H100 80GB` Pilot Plan**: **[`results/GPU_PILOT_PLAN.md`](results/GPU_PILOT_PLAN.md)** & **[`results/bench_rtx3090_gpu_d512.jsonl`](results/bench_rtx3090_gpu_d512.jsonl)**
+- **Verified `1x NVIDIA H100 80GB HBM3` Stage 0 (`1,763.7 SPS`) & Stage 1 (`61,871` R6 Shards, `r(v,z)=0.741`)**: **[`results/GPU_PILOT_PLAN.md`](results/GPU_PILOT_PLAN.md)** · **[`results/stage0_h100_summary.json`](results/stage0_h100_summary.json)** · **[`results/bench_h100_gpu_d512.jsonl`](results/bench_h100_gpu_d512.jsonl)** · **[`results/r6_h100_shard_audit.json`](results/r6_h100_shard_audit.json)**
+- **Raw Unmodified Evaluation JSONs, `150M`-Step Training Logs & Reproduction Guide**: **[`results/REPRODUCE.md`](results/REPRODUCE.md)** · **[`results/bench_rtx3090_gpu_d512.jsonl`](results/bench_rtx3090_gpu_d512.jsonl)** · **[`results/`](results/)**
 
 ---
 
@@ -24,7 +24,8 @@
 | **Neural Architecture** | **`~78.5M` trainable params** | Pure JAX/Flax/Optax Asymmetric Actor-Critic (`Actor 8L` + `Critic 4L`, `d_model=512`, `head_dim=64`, `GRU 512`, `max_options=96`, `n_history=128`, `stop_grad_obs_value=True`, Phase-C structured tokens) |
 | **Training Scale** | **`2.24B+` env steps** | `1.79B` steps (`6L d=256`) + **`616M` steps (`8L/4L d=512`)** through Wave 15.5 (`bt2`) via function-preserving `Net2WiderNet + Zero-Init Depth Stacking` |
 | **Cloud TPU Efficiency** | **`~3,796 SPS` / `~44%` Learner MFU** | Single `v5litepod-4` (`4x TPU v5e`, `bfloat16` `pmap`, `512` parallel envs); **`5.33 / 15.75 GiB` peak HBM**, **`~35%` end-to-end MFU**, `0` NaNs, `0` Lua engine errors (`results/s4_d512_8l_w{14,15}_*.jsonl`) |
-| **Single-GPU CUDA/JAX Bench** | **`388.1 SPS`** (`env_time < 0.5%`) | Full unfrozen `d=512 8L/4L` + SearchAux + `--opp-greedy` on `1x RTX 3090 24GB` (WSL2): `16.84 GiB` delta, `env_time = 0.105s`, `0` NaN, `0` Lua errors (`results/bench_rtx3090_gpu_d512.jsonl`; `1x H100` projection `1,200–1,750 SPS`) |
+| **Single-GPU CUDA/JAX (`1x H100 80GB`)** | **`1,763.7 SPS`** (**`4.54x`** RTX 3090)<br>*(`50M = 7.87h`, `0` NaN, `0` Lua err)* | Full unfrozen `d=512 8L/4L` + SearchAux + `--opp-greedy` on `1x NVIDIA H100 80GB HBM3` (native Linux, `JAX 0.4.30` CUDA 12, `SRC_HASH=f5b40d35b7`): Bench C `1,763.7 SPS` (`128x128`, `mb=16, ga=4`, `62,077 MiB`, `612.9W`, `+26.0%` vs `1,400 SPS` anchor); Bench B `1,640.0 SPS` (`128x64`, `mb=8, ga=2`); RTX 3090 baseline `388.1 SPS` (`env_time < 0.5%`) ([`stage0_h100_summary.json`](results/stage0_h100_summary.json), [`bench_h100_gpu_d512.jsonl`](results/bench_h100_gpu_d512.jsonl), [`GPU_PILOT_PLAN.md`](results/GPU_PILOT_PLAN.md)) |
+| **Stage 1 H100 R6 Search Shards** | **`61,871`** audited `512d` samples<br>**`r(v_search, z) = 0.741`** (`89,173` total) | `31` `.npz` files on `1x H100 80GB` (`35,666 [57.6%] tree_v2` + `26,205 [42.4%] tree_v3_hybrid`, `bt2` teacher, `exit_temp=0.035`, `2.20x` complex-combo boost led by `Maliss`/`Dracotail`): **`98.86%`** unique states, **`0`** cross-file duplicates, **`0`** NaN/Inf, **`0`** `msg5/11`, `r(v,z)=0.7405` (up from `0.717` in W15); **`89,173`** combined with disjoint local RTX 3090 shards ([`r6_h100_shard_audit.json`](results/r6_h100_shard_audit.json)) |
 | **Opponent Archetype Belief** | **`99.59%` Turn 3+** (`96.54%` Turn 2) | All-time record on Wave 15.5 `bt2` canonical `400ep` locked-seed (`seed=90000`, `toggle_domain_rand=True`; W15: `99.51%`); unseen-deck `OW_v3`: `97.27%` (W15) / `96.96%` (`bt2`) |
 | **Hidden Handtrap Inference** | **`0.8671` Macro AUROC** | W15 canonical within-deck hidden handtraps: Maxx "C" **`0.9544`**, Mulcharmy Fuwalos **`0.9403`**, Infinite Impermanence **`0.9269`** (unseen-deck `OW_v3`: `0.8093` `bt2` / `0.8021` W15) |
 | **Value Discrimination & Calibration (Records)** | **AUROC (`bt2`): Critic `0.9411` / `0.9442` OW**<br>**`ObsRawVal 0.8782` / `0.8806` OW**<br>**ECE (W15): Critic `0.0071` / ObsVal `0.0120`** | `bt2` sets new all-time value-discrimination records (`Critic 0.9442` / `ObsVal 0.8806` on unseen `OW_v3`); W15 holds all-time calibration ECE records (`4.7x` unseen Critic ECE gain over W14) |
@@ -237,10 +238,13 @@ YGOAI/
 │   ├── p4_deck_randomization.py     # Schema-constrained legal deck variant generator
 │   ├── net2wider_d256_to_d512.py    # Function-preserving Net2WiderNet + zero-init depth stacker
 │   ├── w15_exit_kl_distill.py       # Offline KL-anchored ExIt distillation ablation harness
+│   ├── lium_h100/                   # Native Linux 1x H100 80GB bootstrap & Stage 0/1 reproduction scripts
 │   └── probe_{m1_to_ep,t1_split_xray}.py # Gameplay behavioral diagnostics
 ├── results/
 │   ├── REPRODUCE.md                 # End-to-end verification guide & 1-to-1 metric-to-JSON lineage map
-│   ├── GPU_PILOT_PLAN.md            # Measured RTX 3090 CUDA/JAX benchmark & focused 1x H100 80GB pilot plan
+│   ├── GPU_PILOT_PLAN.md            # Measured 1x H100 80GB Stage 0+1 results, RTX 3090 baseline & Stage 2–3 plan
+│   ├── bench_h100_gpu_d512*.jsonl   # Unmodified 1x H100 80GB Stage 0 calibration logs (Bench A/B/C) & summary JSON
+│   ├── r6_h100_shard_audit.{json,txt} # Unmodified Stage 1 deep shard audit (61,871 samples, r(v,z)=0.741)
 │   ├── bench_rtx3090_gpu_d512.jsonl # Unmodified single-GPU RTX 3090 CUDA/JAX full d=512 training telemetry
 │   ├── eval_w14_* / eval_w15_*.json # Unmodified raw CRN H2H, OW_v3, tree_v2, Nash, M1->EP, & T1 X-Ray JSONs
 │   └── s4_d512_8l_w{14,15}_*.jsonl  # Unmodified 150M-step Cloud TPU v5litepod-4 training telemetry logs
@@ -316,4 +320,6 @@ YGOAI/
 
 - **License**: Released under the [MIT License](LICENSE).
 - **Upstream Open-Source Foundations**: Built upon [sbl1996/ygo-agent](https://github.com/sbl1996/ygo-agent) (MIT License, Copyright 2024 Hastur), [sail-sg/envpool](https://github.com/sail-sg/envpool) (Apache License 2.0, Copyright 2021 Garena Online Private Limited), and [Fluorohydride/ygopro-core](https://github.com/Fluorohydride/ygopro-core).
-- **Compute Acknowledgments**: Large-scale JAX/Flax/Optax training experiments run on **Google Cloud TPUs (`v5e` / `v5litepod-4`)**. *(Research compute acknowledgments—including Google TPU Research Cloud (TRC) support upon award—will be maintained here as open-source research milestones progress.)*
+- **Compute Acknowledgments**:
+  - **[Lium](https://lium.io)**: Grateful acknowledgment for GPU compute grant support on **`1x NVIDIA H100 80GB HBM3`**, which enabled verified execution of Stage 0 (`d=512 8L/4L` CUDA/JAX calibration at `1,763.7 SPS`) and Stage 1 (`61,871` audited R6 PIMC search shards; see [`results/GPU_PILOT_PLAN.md`](results/GPU_PILOT_PLAN.md)).
+  - **Google Cloud TPUs**: Large-scale JAX/Flax/Optax training experiments run on **Google Cloud TPUs (`v5e` / `v5litepod-4`)**. *(Additional research compute acknowledgments—including Google TPU Research Cloud (TRC) support upon award—will be maintained here as open-source research milestones progress.)*

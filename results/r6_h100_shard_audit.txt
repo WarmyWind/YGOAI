@@ -1,0 +1,58 @@
+=== ROUND-4 DEEP SHARD AUDIT (shards) ===
+Files audited: 31 | Skipped mid-write: 0 | Exact dup files: 0
+Total samples: 61,871 | Unique states: 61,163 (98.86%)
+Source mix:    {'tree_v2': '35,666 (57.6%)', 'tree_v3_hybrid': '26,205 (42.4%)'}
+
+--- Per-File Hygiene ---
+  treev2_unbiased_w15_r6b00_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 1,812 | rs=512 (z0=11) | NaN=0 | msg5/11=0 | dup=20/0 | v_z=0.7575 | sha=e7056fa62bd3a023
+  treev2_unbiased_w15_r6b01_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,127 | rs=512 (z0=9) | NaN=0 | msg5/11=0 | dup=38/0 | v_z=0.7475 | sha=24894c04a3d6d1bd
+  treev2_unbiased_w15_r6b02_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,147 | rs=512 (z0=13) | NaN=0 | msg5/11=0 | dup=31/0 | v_z=0.7354 | sha=d1f0a2715d87b9fd
+  treev2_unbiased_w15_r6b03_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,030 | rs=512 (z0=9) | NaN=0 | msg5/11=0 | dup=23/0 | v_z=0.7026 | sha=d189ee1d15ce30ed
+  treev2_unbiased_w15_r6b04_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 1,896 | rs=512 (z0=14) | NaN=0 | msg5/11=0 | dup=14/0 | v_z=0.7227 | sha=a8768a64ef24ca0b
+  treev2_unbiased_w15_r6b05_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 1,964 | rs=512 (z0=7) | NaN=0 | msg5/11=0 | dup=31/0 | v_z=0.7407 | sha=0482d9d91e47175e
+  treev2_unbiased_w15_r6b06_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,063 | rs=512 (z0=13) | NaN=0 | msg5/11=0 | dup=36/0 | v_z=0.7259 | sha=03c32b491d1bef2e
+  treev2_unbiased_w15_r6b07_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 1,990 | rs=512 (z0=12) | NaN=0 | msg5/11=0 | dup=18/0 | v_z=0.6876 | sha=0ea42bbf2cd51910
+  treev2_unbiased_w15_r6b08_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 1,894 | rs=512 (z0=10) | NaN=0 | msg5/11=0 | dup=21/0 | v_z=0.7282 | sha=59ad8d1ac8a485db
+  treev2_unbiased_w15_r6b09_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N=   978 | rs=512 (z0=3) | NaN=0 | msg5/11=0 | dup=10/0 | v_z=0.6559 | sha=e3c374b76fec1722
+  treev2_unbiased_w15_r6h00_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,814 | rs=512 (z0=14) | NaN=0 | msg5/11=0 | dup=21/0 | v_z=0.7507 | sha=e84a1a2af88df409
+  treev2_unbiased_w15_r6h01_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,545 | rs=512 (z0=13) | NaN=0 | msg5/11=0 | dup=27/0 | v_z=0.7486 | sha=4e9d73e7b1bda843
+  treev2_unbiased_w15_r6h02_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,538 | rs=512 (z0=10) | NaN=0 | msg5/11=0 | dup=14/0 | v_z=0.6794 | sha=3be031d0799b48f9
+  treev2_unbiased_w15_r6h05_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,519 | rs=512 (z0=13) | NaN=0 | msg5/11=0 | dup=38/0 | v_z=0.7166 | sha=dff41e14778c91dc
+  treev2_unbiased_w15_r6h06_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,599 | rs=512 (z0=18) | NaN=0 | msg5/11=0 | dup=27/0 | v_z=0.7843 | sha=d69b3241de9fccc5
+  treev2_unbiased_w15_r6h07_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 2,602 | rs=512 (z0=17) | NaN=0 | msg5/11=0 | dup=34/0 | v_z=0.7794 | sha=a7a3711deb56bcf2
+  treev2_unbiased_w15_r6h10_m6k6f5p10_v3c75_h100.npz     | tree_v2        | N= 1,148 | rs=512 (z0=6) | NaN=0 | msg5/11=0 | dup=23/0 | v_z=0.8006 | sha=4ddb581c2defdb8a
+  treev3hyb_unbiased_w15_r6c00_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,855 | rs=512 (z0=11) | NaN=0 | msg5/11=0 | dup=30/0 | v_z=0.6843 | sha=1fe4dffaf64d5185
+  treev3hyb_unbiased_w15_r6c01_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,740 | rs=512 (z0=11) | NaN=0 | msg5/11=0 | dup=24/0 | v_z=0.7482 | sha=9f00d4ac05d69081
+  treev3hyb_unbiased_w15_r6c02_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,645 | rs=512 (z0=12) | NaN=0 | msg5/11=0 | dup=12/0 | v_z=0.7321 | sha=9fcb0475a71a3cf2
+  treev3hyb_unbiased_w15_r6c03_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,848 | rs=512 (z0=10) | NaN=0 | msg5/11=0 | dup=14/0 | v_z=0.7612 | sha=6978b8700a38575a
+  treev3hyb_unbiased_w15_r6c04_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,475 | rs=512 (z0=8) | NaN=0 | msg5/11=0 | dup=10/0 | v_z=0.7902 | sha=505acef64fd474cb
+  treev3hyb_unbiased_w15_r6c05_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,820 | rs=512 (z0=15) | NaN=0 | msg5/11=0 | dup=18/0 | v_z=0.6615 | sha=cb2596c3b48e59f7
+  treev3hyb_unbiased_w15_r6c06_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,724 | rs=512 (z0=16) | NaN=0 | msg5/11=0 | dup=18/0 | v_z=0.7434 | sha=6c25fa9142f9115e
+  treev3hyb_unbiased_w15_r6c07_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,776 | rs=512 (z0=7) | NaN=0 | msg5/11=0 | dup=23/0 | v_z=0.7925 | sha=76554a3012c99047
+  treev3hyb_unbiased_w15_r6c08_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 1,565 | rs=512 (z0=8) | NaN=0 | msg5/11=0 | dup=16/0 | v_z=0.7465 | sha=6c7eda780eb52542
+  treev3hyb_unbiased_w15_r6c09_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N=   563 | rs=512 (z0=4) | NaN=0 | msg5/11=0 | dup=6/0 | v_z=0.818 | sha=66c85324639cba5a
+  treev3hyb_unbiased_w15_r6h03_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 2,399 | rs=512 (z0=12) | NaN=0 | msg5/11=0 | dup=20/0 | v_z=0.7847 | sha=11b0ba374d06bbdd
+  treev3hyb_unbiased_w15_r6h04_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 2,344 | rs=512 (z0=16) | NaN=0 | msg5/11=0 | dup=25/0 | v_z=0.7373 | sha=5310c0bf4a20180f
+  treev3hyb_unbiased_w15_r6h08_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 2,372 | rs=512 (z0=14) | NaN=0 | msg5/11=0 | dup=27/0 | v_z=0.7631 | sha=4f0124397eccb305
+  treev3hyb_unbiased_w15_r6h09_k68f6p10_v3c75_h100.npz   | tree_v3_hybrid | N= 3,079 | rs=512 (z0=14) | NaN=0 | msg5/11=0 | dup=39/0 | v_z=0.748 | sha=3b9b17d23e0190db
+
+--- Stratified Analysis (ALL vs T1-Go1st Under-MC vs No-MC vs T1-Opp vs T2+) ---
+  ALL                  | N=61,871 (100.0%) | z_pos=0.724 v_m=+0.422 r(v,z)=0.741 | contra_hi=0.024 | pi_Cancel=0.108 pi_Ext=0.405 pi_Set=0.044 | when_CancelAvail(N=49068): pC=0.1358 top1C=0.1434 top1Ext=0.4989
+  T1_Go1st_UnderMC     | N= 1,508 ( 2.4%) | z_pos=0.476 v_m=-0.100 r(v,z)=0.505 | contra_hi=0.019 | pi_Cancel=0.080 pi_Ext=0.302 pi_Set=0.175 | when_CancelAvail(N=945): pC=0.128 top1C=0.1323 top1Ext=0.4794
+  T1_Go1st_NoMC        | N= 6,925 (11.2%) | z_pos=0.715 v_m=+0.329 r(v,z)=0.486 | contra_hi=0.045 | pi_Cancel=0.049 pi_Ext=0.400 pi_Set=0.093 | when_CancelAvail(N=4288): pC=0.0784 top1C=0.0798 top1Ext=0.6469
+  T1_OppTurn_HT        | N= 1,344 ( 2.2%) | z_pos=0.450 v_m=-0.182 r(v,z)=0.487 | contra_hi=0.019 | pi_Cancel=0.319 pi_Ext=0.607 pi_Set=0.000 | when_CancelAvail(N=1293): pC=0.3311 top1C=0.3403 top1Ext=0.6218
+  T2p_MyTurn_UnderMC   | N= 2,238 ( 3.6%) | z_pos=0.588 v_m=+0.178 r(v,z)=0.756 | contra_hi=0.022 | pi_Cancel=0.038 pi_Ext=0.364 pi_Set=0.071 | when_CancelAvail(N=1707): pC=0.0505 top1C=0.0498 top1Ext=0.4739
+  T2p_MyTurn_NoMC      | N=37,473 (60.6%) | z_pos=0.787 v_m=+0.558 r(v,z)=0.785 | contra_hi=0.019 | pi_Cancel=0.060 pi_Ext=0.387 pi_Set=0.044 | when_CancelAvail(N=31410): pC=0.0719 top1C=0.076 top1Ext=0.4559
+  T2p_OppTurn          | N=12,383 (20.0%) | z_pos=0.621 v_m=+0.233 r(v,z)=0.741 | contra_hi=0.027 | pi_Cancel=0.277 pi_Ext=0.461 pi_Set=0.000 | when_CancelAvail(N=9425): pC=0.3644 top1C=0.3878 top1Ext=0.5645
+
+--- Watch Archetypes (plus min/max across all 20) ---
+  Lowest-3 coverage:  [('DarkMagician', 1477, '2.39%'), ('Invoked', 1734, '2.80%'), ('Unchained', 1936, '3.13%')]
+  Highest-3 coverage: [('Elfnote', 4221, '6.82%'), ('Yummy', 4991, '8.07%'), ('SkyStriker', 6807, '11.00%')]
+  ClownCrew        | N=3,780 (6.11%) | under_mc= 210 ( 5.6%) | z_mean=+0.141
+  Lunalight        | N=3,346 (5.41%) | under_mc= 375 (11.2%) | z_mean=+0.259
+  Yummy            | N=4,991 (8.07%) | under_mc= 384 ( 7.7%) | z_mean=+0.338
+  SkyStriker       | N=6,807 (11.00%) | under_mc= 318 ( 4.7%) | z_mean=+0.290
+  Maliss           | N=4,100 (6.63%) | under_mc= 280 ( 6.8%) | z_mean=+0.491
+  Dracotail        | N=3,941 (6.37%) | under_mc= 238 ( 6.0%) | z_mean=+0.484
+
+Saved audit JSON -> /root/ygo-agent/runs_s2/lium_h100_out/r6_h100_shard_audit.json
