@@ -1,16 +1,23 @@
 # Single-GPU CUDA/JAX Benchmarks (`1x H100 80GB` & `RTX 3090`) & Focused Pilot Status
 
-This document reports (1) **completed, byte-for-byte verified Stage 0 + Stage 1 results on `1x NVIDIA H100 80GB HBM3`** (native Linux, CUDA 12 / `JAX 0.4.30`), (2) our preserved pre-grant **`1x RTX 3090 24GB`** WSL2 CUDA/JAX baseline, (3) a cross-hardware throughput comparison spanning **RTX 3090**, **Cloud TPU v5e (`1x` and `4x`)**, and **H100 80GB HBM3**, and (4) the **recalculated Stage 2–3 GPU-hour budget** (`~10–11h` single `50M` pilot + Iron Gate, or `~18–20h` paired `100M` A/B + Iron Gate) and pre-registered Pass/Fail gates.
+This document reports (1) **completed Phase-1 (`$25.00` Lium grant, `99.80%` utilized) results across Stage 0, Stage 1 + Step-B (`129,260` audited R6 shards), and Stage 2 Part-1 (`27.84M / 50.0M` steps)** on native Linux CUDA 12 / `JAX 0.4.30`, (2) our preserved pre-grant **`1x RTX 3090 24GB`** WSL2 CUDA/JAX baseline, (3) a cross-hardware throughput comparison spanning **RTX 3090**, **Cloud TPU v5e (`1x` and `4x`)**, and **H100 80GB HBM3**, and (4) the **Phase-2 (`$75` / 90-day grant) completion plan** (`--resume-state` Stage 2 Part-2 + locked-seed static-W14 `50M` control + Stage 3 full open-source `ygoenv` Iron Gate) and pre-registered Pass/Fail gates.
 
-All raw per-update training telemetry and deep shard audit files are committed byte-for-byte unmodified in [`results/`](REPRODUCE.md):
+All raw per-update training telemetry and deep shard audit files are committed in [`results/`](REPRODUCE.md):
 - **H100 Stage 0 Calibration**: [`stage0_h100_summary.json`](stage0_h100_summary.json), [`bench_h100_gpu_d512.jsonl`](bench_h100_gpu_d512.jsonl) (Bench C), [`bench_h100_gpu_d512_e128_s64_mb8.jsonl`](bench_h100_gpu_d512_e128_s64_mb8.jsonl) (Bench B), [`bench_h100_gpu_d512_e64_mb16.jsonl`](bench_h100_gpu_d512_e64_mb16.jsonl) (Bench A)
-- **H100 Stage 1 Deep Shard Audit**: [`r6_h100_shard_audit.json`](r6_h100_shard_audit.json), [`r6_h100_shard_audit.txt`](r6_h100_shard_audit.txt)
+- **Stage 1 + Step-B Final Combined R6 Deep Shard Audit (`129,260` samples, `48` files)**: [`audit_search_shards_w16_r6_all_final.json`](audit_search_shards_w16_r6_all_final.json) *(and H100-only Stage 1 subset [`r6_h100_shard_audit.json`](r6_h100_shard_audit.json), [`r6_h100_shard_audit.txt`](r6_h100_shard_audit.txt))*
 - **Linux Reproduction Scripts**: [`tools/lium_h100/lium_h100_bootstrap.sh`](../tools/lium_h100/lium_h100_bootstrap.sh), [`tools/lium_h100/lium_h100_stage0_stage1.sh`](../tools/lium_h100/lium_h100_stage0_stage1.sh)
 - **RTX 3090 Baseline Telemetry**: [`bench_rtx3090_gpu_d512.jsonl`](bench_rtx3090_gpu_d512.jsonl)
 
 ---
 
-## 1. Completed Stage 0 & Stage 1 Verified Results (`1x NVIDIA H100 80GB HBM3`)
+## 1. Phase-1 (`$25` Grant) Completion & Verified `1x NVIDIA H100 80GB HBM3` Results
+
+### Phase-1 (`$25.00` Lium Grant) Execution Summary
+Our initial **`$25.00` Lium grant** closed at **`99.80%` utilization** (**`$24.95` spent**, **`$0.05` remaining**, **`0` active pods**, zero idle billing), delivering three verified open-source `ygoenv` milestones:
+
+- **Stage 0 (`1x H100 80GB`) — Completed**: Native Linux `d=512 8L/4L` full unfrozen throughput calibration reached **`1,763.7 SPS`** (Bench C) and **`1,640.0 SPS`** (Bench B), with **`0` NaN** and **`0` `lua_err`** across all three configurations.
+- **Stage 1 (`1x H100 80GB`) + Step-B (`1x RTX 3090`) + Local RTX 3090 — Completed**: Combining `61,871` H100 Stage 1 shards, **`+30,481` Step-B shards** collected on Lium `1x RTX 3090` (`$0.16/hr`, `$0.56` spent = **`54.2k` shards/`$`**), and `36,908` local RTX 3090 shards expanded our clean audited R6 `P0-1` library to **`129,260` native `512d` samples** across **`48` files** (`53.6% tree_v2 / 46.4% tree_v3_hybrid`, **`98.87%` unique states**, **`0` cross-file duplicates**, **`0` NaN/Inf**, **`0` `msg5/11`**, global **`r(v_search, z) = 0.737`**; full audit in [`audit_search_shards_w16_r6_all_final.json`](audit_search_shards_w16_r6_all_final.json)).
+- **Stage 2 Part-1 (`1x H100 80GB` Spot `$1.80/hr`, Bench B `128x64, ep=1`, `B_p01` recipe) — `55.7%` Completed & Gracefully Checkpointed**: Cleanly completed **`27,836,416 / 50,000,000` steps (`55.7%`)** at **`1,593 – 1,608 SPS`** (**`0` NaN**), and gracefully saved and SHA256-verified a resumable optimizer/league state (`global_step=27,836,416`, `turn_order_max_abs=0.0`). This state is queued for seamless `--resume-state` Stage 2 Part-2 (`27.84M -> 50.0M` LR cooldown + sharpening tail), followed by the locked-seed static-W14 `50M` control run and Stage 3 full open-source `ygoenv` Iron Gate once the approved **Phase-2 `$75` (90-day) grant** is active.
 
 ### Hardware, Engine & Teacher Lineage
 - **Hardware**: Single **`NVIDIA H100 80GB HBM3`** (`700W SXM5`, `81,559 MiB` / `79.65 GiB` HBM3, native Linux, NVIDIA Driver `580.196.07`).
@@ -31,18 +38,18 @@ All three configurations ran the full production unfrozen graph (`--actor-freeze
 - **Beats Conservative Planning Anchor by `+26.0%`**: Bench C sustained **`1,763.7 SPS`** mean (`1,743.5` median; final updates `18–20` reached `1,934 SPS`, `~6.35M steps/hr`) — a **`4.54x` speedup over our RTX 3090 baseline (`388.1 SPS`)**, **`1.82x` a single Cloud TPU v5e chip (`969 SPS`)**, and **`+26.0%` above our pre-grant `1,400 SPS` planning anchor** (`Bench B` also cleared the anchor by `+17.1%` at `1,640.0 SPS`, median `1,712.4 SPS`).
 - **Full `80 GiB` HBM3 Headroom & Zero Faults**: At `microbatch=1024` (Bench B & C), peak VRAM stayed cleanly at `62,077 MiB` (`60.62 GiB` / `79.65 GiB`) with `100%` peak GPU utilization, `583.5–612.9 W` board power, **`0` NaN/Inf (`notfinite_cnt=0`)**, **`0` Lua errors**, and **`0` draws/truncations** across all `655,360` calibration steps.
 
-### Stage 1: Targeted R6 PIMC Search Shard Collection & Deep Audit
+### Stage 1 + Step-B: Targeted R6 PIMC Search Shard Collection & Deep Audit
 
-Using 3-lane concurrent collection on the same `1x H100 80GB` pod (teacher `s4_d512_w15_5_bt2_ws16`, selection-aligned P0-1 `--exit-temp 0.035`, `2.20x` sampling boost on the 9 lowest-Nash complex combo archetypes led by **`Maliss`** and **`Dracotail`**, `canon_frac=0.75`, `mirror_frac=0.15`, `0` outcome filtering):
+Using 3-lane concurrent collection on `1x H100 80GB` (Stage 1), supplemented by high-efficiency Step-B collection on Lium `1x RTX 3090` (`$0.16/hr`, `$0.56` spent -> `+30,481` shards = `54.2k shards/$`) and strictly seed-disjoint local RTX 3090 collection (`36,908` shards) — all with teacher `s4_d512_w15_5_bt2_ws16`, selection-aligned P0-1 `--exit-temp 0.035`, `2.20x` sampling boost on the 9 lowest-Nash complex combo archetypes led by **`Maliss`** and **`Dracotail`**, `canon_frac=0.75`, `mirror_frac=0.15`, `0` outcome filtering:
 
-| Audit Dimension | Verified H100 Stage 1 Result (`r6_h100_shard_audit.json`) | Combined R6 Bank (`H100 + Matched Local RTX 3090`) |
+| Audit Dimension | H100 Stage 1 Subset (`r6_h100_shard_audit.json`) | Final Audited R6 Library (`audit_search_shards_w16_r6_all_final.json`) |
 | --- | --- | --- |
-| **Total Audited `512d` Samples** | **`61,871`** across **`31` `.npz` files** | **`89,173`** across **`33` `.npz` files** *(strictly disjoint seeds)* |
-| **Search Mode Mix** | **`35,666` (`57.6%`) `tree_v2`** + **`26,205` (`42.4%`) `tree_v3_hybrid`** | Balanced `tree_v2` + `tree_v3_hybrid` (`rstate_dim=512`) |
-| **State Uniqueness & Deduplication** | **`61,163` (`98.86%`)** unique states, **`0`** exact dup files, **`0`** cross-file duplicates | **`98.84%`** unique states, **`0`** cross-file duplicates |
-| **Numerical & Protocol Hygiene** | **`0` NaN/Inf** (`v/z/pi/rstate`), **`0` `msg5/11`**, **`0` `bad_pi_sum`** | **`0` NaN/Inf**, **`0` `msg5/11`** |
-| **Value–Outcome Correlation `r(v_search, z)`** | **`0.7405` (`0.741`)** *(up from `0.717` in Wave 15 shards; `tree_v2 0.7352`, `tree_v3_hybrid 0.7476`)* | Ready immediately for Stage 2 tight-loop ExIt |
-| **Boosted Complex Combo Coverage (`9` decks)** | **`38,599 / 61,871` (`62.4%`)** — `SkyStriker 6,807 (11.00%)`, `Yummy 4,991 (8.07%)`, `Elfnote 4,221 (6.82%)`, **`Maliss 4,100 (6.63%)`**, `Branded 4,090 (6.61%)`, **`Dracotail 3,941 (6.37%)`**, `ClownCrew 3,780 (6.11%)`, `Lunalight 3,346 (5.41%)`, `ElfnoteKewlTune 3,323 (5.37%)` | Targeted directly at `0%`-Nash complex combo archetypes |
+| **Total Audited `512d` Samples** | **`61,871`** across **`31` files** | **`129,260`** across **`48` files** *(61,871 H100 + 30,481 Lium RTX 3090 + 36,908 local RTX 3090)* |
+| **Search Mode Mix** | **`35,666` (`57.6%`) `tree_v2`** + **`26,205` (`42.4%`) `tree_v3_hybrid`** | **`69,311` (`53.6%`) `tree_v2`** + **`59,949` (`46.4%`) `tree_v3_hybrid`** (`rstate_dim=512`) |
+| **State Uniqueness & Deduplication** | **`61,163` (`98.86%`)** unique states, **`0`** exact dup files, **`0`** cross-file duplicates | **`127,793` (`98.87%`)** unique states, **`0`** exact dup files, **`0`** cross-file duplicates |
+| **Numerical & Protocol Hygiene** | **`0` NaN/Inf** (`v/z/pi/rstate`), **`0` `msg5/11`**, **`0` `bad_pi_sum`** | **`0` NaN/Inf** (`v/z/pi/rstate`), **`0` `msg5/11`**, **`0` `bad_pi_sum`** |
+| **Value–Outcome Correlation `r(v_search, z)`** | **`0.7405` (`0.741`)** *(`tree_v2 0.7352`, `tree_v3_hybrid 0.7476`)* | **`0.7371` (`0.737`)** *(up from `0.717` in Wave 15 shards; `tree_v2 0.7351`, `tree_v3_hybrid 0.7394`)* |
+| **Boosted Complex Combo Coverage (`9` decks)** | **`38,599 / 61,871` (`62.4%`)** — `SkyStriker 6,807`, `Yummy 4,991`, `Elfnote 4,221`, **`Maliss 4,100`**, `Branded 4,090`, **`Dracotail 3,941`**, `ClownCrew 3,780`, `Lunalight 3,346`, `ElfnoteKewlTune 3,323` | Active across Stage 2 `B_p01` training, targeting `0%`-Nash complex combo archetypes |
 
 ---
 
@@ -128,7 +135,7 @@ The measured **`1,763.7 SPS`** (`4.54x` RTX 3090) landed right at the top of our
 ### Single Research Question Answered by the Pilot
 Wave 15 achieved all-time records in value calibration (`Critic ECE = 0.0071`, unseen `OW_v3 Critic ECE = 0.0110`), opponent belief (`T3+ = 99.51%`, handtrap `0.8671`), Turn-1 under-Maxx-C discipline (`ED = 1.333`), and absorbed W14-generation PIMC search (`+53 Elo -> +17 Elo`). However, its Closed-20 `640g argmax` H2H plateaued at `51.25%` (`OW_v3 argmax 48.75%`) because `ga=2 + lr_max=4.5e-5` held `approx_kl ≈ 0.0003`, terminal entropy stayed elevated (`0.266`), and `150M` steps reused a static Wave 14 shard bank at a `29:1` PPO-to-`search_aux` ratio against stochastic (`sample`) anchors.
 
-> **Pilot Hypothesis**: Warmstarting from our calibrated Wave 15 / Wave 15.5 (`bt2`) foundation, can a **tight-loop `50M`-step online ExIt cycle** on `1x H100 80GB`—combining (1) the newly audited `89,173`-sample R6 PIMC shard bank targeted at complex combo archetypes (`r(v,z)=0.741`), (2) unlocked `kl_adaptive` step size (`approx_kl ~ 0.0008–0.0012`), (3) annealed terminal entropy (`0.266 -> ~0.20`), and (4) deterministic (`--opp-greedy`) league anchors at a higher `SA:PPO` ratio (`~6:1–8:1`)—break the Wave 15 H2H plateau **without** sacrificing calibration or tactical discipline?
+> **Pilot Hypothesis**: Warmstarting from our calibrated Wave 15 / Wave 15.5 (`bt2`) foundation, can a **tight-loop `50M`-step online ExIt cycle** on `1x H100 80GB`—combining (1) the newly audited **`129,260`-sample R6 `P0-1` PIMC shard library** targeted at complex combo archetypes (`r(v,z)=0.737`), (2) unlocked `kl_adaptive` step size (`approx_kl ~ 0.0008–0.0012`), (3) annealed terminal entropy (`0.266 -> ~0.20`), and (4) deterministic (`--opp-greedy`) league anchors at a higher `SA:PPO` ratio (`~6:1–8:1`)—break the Wave 15 H2H plateau **without** sacrificing calibration or tactical discipline?
 
 ### Quantitative Pass / Fail Gates (Pre-Registered)
 
@@ -139,18 +146,19 @@ Wave 15 achieved all-time records in value calibration (`Critic ECE = 0.0071`, u
 | **`20x20` Meta-Game Nash Support** | **`>= 2` complex combo archetypes** earn positive exact Nash weight | Increase targeted complex-archetype R6 search coverage |
 | **Calibration & Discipline Guardrails** | `Critic / ObsVal ECE <= 0.015`, `M1->EP < 0.25%`, Under-MC `ED <= 1.35`, `0 NaN` | Reject checkpoint under Anti-Goodhart rule |
 
-### Recalculated Pilot GPU-Hour Budget (`1x H100 80GB`, Grounded in Measured `1,640 – 1,764 SPS`)
+### Pilot Execution Status & Phase-2 (`$75` / 90-Day Grant) Remaining Budget (`1x H100 80GB`)
 
-| Stage | Status | Measured / Recalculated Budget | Exact Workload & Deliverable |
+| Stage | Status | Measured / Remaining Budget | Exact Workload & Deliverable |
 | --- | --- | ---: | --- |
-| **Stage 0: Native Build & 3-Config Calibration** | **COMPLETED** | `~0.5 h` *(done)* | Built native Linux `ygoenv` V5 (`SRC_HASH=f5b40d35b7`), verified **`1,763.7 SPS`** (Bench C) / **`1,640.0 SPS`** (Bench B), `0` NaN, `0` Lua errors (`stage0_h100_summary.json`). |
-| **Stage 1: Fresh Targeted R6 Search Shards** | **COMPLETED** | `~6.8 h` *(done)* | Collected **`61,871`** H100 `512d` samples (`31` files, `98.86%` unique, `0` dupes, `0` NaN, **`r(v,z)=0.741`**); combined with `27,302` disjoint local RTX 3090 shards = **`89,173` total verified R6 samples** ready for Stage 2 (`r6_h100_shard_audit.json`). |
-| **Stage 2: Tight-Loop `50M`-Step Pilot Run(s)** | **READY TO RUN** | **`7.9 – 8.5 h`** *(single `50M`)*<br>**`15.8 – 16.9 h`** *(paired `100M` A/B)* | Down from `10–12h` (single) / `~20h` (paired A/B) using measured Bench C (`7.87h / 15.75h`) and Bench B (`8.47h / 16.94h`) throughput. Compares fresh R6 shards vs static W14 shards on locked seeds. |
-| **Stage 3: Full Locked-Seed Iron Gate** | **READY TO RUN** | **`~2.0 – 2.5 h`** | Complete open-source `ygoenv` Iron Gate (`640g` Closed-20 H2H + `400g CTO-ON` + `480g OW_v3` + `400ep` Calibration/Belief + `120g CRN tree_v2` + `20x20` Nash) with unmodified raw JSON/JSONL publication to `results/`. |
-| **Remaining Stage 2–3 Requirement** | **NEXT MILESTONE** | **`~10 – 11 GPU-h`** *(single `50M` + Gate)*<br>**`~18 – 20 GPU-h`** *(paired `100M` A/B + Gate)* | **Strict Scale-Up Gate**: Only request/scale to multi-GPU (`4x–8x H100`) `150M`-step main waves and 60–80 archetype open-world expansion *after* this single-GPU pilot clears all Pass criteria above. |
+| **Stage 0: Native Build & 3-Config Calibration** | **COMPLETED** *(Phase 1)* | `~0.5 h` *(done)* | Built native Linux `ygoenv` V5 (`SRC_HASH=f5b40d35b7`), verified **`1,763.7 SPS`** (Bench C) / **`1,640.0 SPS`** (Bench B), `0` NaN, `0` Lua errors (`stage0_h100_summary.json`). |
+| **Stage 1 + Step-B: Audited R6 `P0-1` Shard Library** | **COMPLETED** *(Phase 1)* | `~6.8 h` H100 + `$0.56` RTX 3090 *(done)* | Expanded clean R6 `P0-1` library to **`129,260` native `512d` samples** across **`48` files** (`61,871` H100 + `30,481` Lium `1x RTX 3090` at `54.2k shards/$` + `36,908` local RTX 3090; `98.87%` unique, `0` dupes, `0` NaN, `r(v,z)=0.737`; `audit_search_shards_w16_r6_all_final.json`). |
+| **Stage 2 Part-1: `B_p01` Tight-Loop Run (`0 -> 27.84M`)** | **COMPLETED (`55.7%`)** *(Phase 1)* | `~4.9 h` H100 Spot `$1.80/hr` *(done)* | Cleanly completed **`27,836,416 / 50,000,000` steps (`55.7%`)** on Bench B (`128x64, ep=1`) at **`1,593 – 1,608 SPS`** (`0` NaN); gracefully saved and SHA256-verified resumable optimizer/league state (`global_step=27,836,416`, `turn_order_max_abs=0.0`). |
+| **Stage 2 Part-2 (`--resume-state`) + Static-W14 Control** | **QUEUED FOR PHASE 2** | **`~3.9 h`** *(Part-2 `27.84M -> 50.0M`)*<br>**`~8.5 h`** *(static-W14 `50M` control)* | Seamless `--resume-state` LR cooldown + sharpening tail (`27.84M -> 50.0M`) paired with locked-seed static-W14 `50M` control under the approved Phase-2 `$75` (90-day) grant. |
+| **Stage 3: Full Locked-Seed Open-Source Iron Gate** | **QUEUED FOR PHASE 2** | **`~2.0 – 2.5 h`** | Complete open-source `ygoenv` Iron Gate (`640g` Closed-20 H2H + `400g CTO-ON` + `480g OW_v3` + `400ep` Calibration/Belief + `120g CRN tree_v2` + `20x20` Nash) with raw JSON/JSONL publication to `results/`. |
+| **Total Remaining Phase-2 Pilot** | **NEXT MILESTONE** | **`~6.0 – 6.5 GPU-h`** *(Part-2 + Gate)*<br>**`~14.4 – 15.0 GPU-h`** *(full paired A/B + Gate)* | **Strict Scale-Up Gate**: Only scale to multi-GPU (`4x–8x H100`) `150M`-step main waves and 60–80 archetype open-world expansion *after* this single-GPU pilot clears all Pass criteria above. |
 
 ---
 
 ## 5. Compute Acknowledgment
 
-We gratefully acknowledge **[Lium](https://lium.io)** for providing the initial **`$25` `1x NVIDIA H100 80GB` compute grant** that enabled complete execution and verification of **Stage 0** (3-config full unfrozen `d=512` calibration) and **Stage 1** (`61,871` audited R6 PIMC search shards) in **`~$14.65`** across **`~7.3` wall-clock hours** with zero idle billing.
+We gratefully acknowledge **[Lium](https://lium.io)** for providing the initial **`$25.00` compute grant** (**`99.80%` utilized**: `$24.95` spent, `$0.05` remaining, `0` active pods, zero idle billing), which enabled complete execution of **Stage 0** (3-config `1x H100 80GB` calibration), **Stage 1 + Step-B** (expanding the audited R6 `P0-1` shard library to `129,260` samples, including `$0.56` on `1x RTX 3090` at `54.2k shards/$`), and **Stage 2 Part-1** (`27,836,416 / 50,000,000` steps at `1,593–1,608 SPS` with graceful resumable checkpointing), as well as the approved **Phase-2 `$75` (90-day) grant** supporting seamless `--resume-state` Stage 2 Part-2 completion, locked-seed paired A/B control, and full open-source `ygoenv` Iron Gate evaluation.
