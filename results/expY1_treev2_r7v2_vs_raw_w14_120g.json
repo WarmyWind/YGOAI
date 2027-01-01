@@ -1,0 +1,163 @@
+{
+  "checkpoint": "s4_d512_r7v2_bp01_qregret_16m_ws16.flax_model",
+  "t1_only": false,
+  "result": {
+    "total_games": 120,
+    "total_wins": 68.5,
+    "draws": 1,
+    "win_rate": 0.5708,
+    "win_rate_19d": 0.5789,
+    "paired_swept_19d": "10-1",
+    "p_value_mcnemar_19d": 0.01171875,
+    "avg_max_forks": 19.38,
+    "avg_min_forks": 7.23,
+    "going_first_win_rate": 0.5917,
+    "going_second_win_rate": 0.55,
+    "paired_swept_by_search": 10,
+    "paired_swept_by_policy": 2,
+    "decisive_pairs": 12,
+    "paired_tied_seeds": 48,
+    "p_value_independent_mcnemar": 0.03857421875,
+    "p_value_overall_binom": 0.1421320280750584,
+    "trigger_rate": 0.1584,
+    "disagree_rate_when_triggered": 0.1347,
+    "stage_counts": {
+      "none": 9311,
+      "tree_v2_t1": 533,
+      "tree_v2_mid": 1251,
+      "decided_skip": 695,
+      "tree_v2_mid_lethal": 183,
+      "unsafe_set_skip": 436,
+      "replay_budget_skip": 10
+    },
+    "avg_search_ms": 651.63,
+    "p95_search_ms": 1301.59,
+    "avg_spawn_ms": 273.51,
+    "p95_spawn_ms": 801.74,
+    "max_spawn_ms": 70055.17,
+    "avg_game_ms": 11867.33,
+    "elapsed_s": 1431.19,
+    "per_deck": {
+      "Artmage": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Blitzclique": {
+        "games": 6,
+        "win_rate": 0.6667,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 1.0
+      },
+      "Branded": {
+        "games": 6,
+        "win_rate": 0.8333,
+        "first_win_rate": 0.6667,
+        "second_win_rate": 1.0
+      },
+      "BrandedChaosRitual": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 0.6667
+      },
+      "ChaosRitual": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "ClownCrew": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.0,
+        "second_win_rate": 1.0
+      },
+      "DarkMagician": {
+        "games": 6,
+        "win_rate": 0.6667,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 1.0
+      },
+      "DarkMagicianChaosRitual": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 0.6667
+      },
+      "Dracotail": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Elfnote": {
+        "games": 6,
+        "win_rate": 0.6667,
+        "first_win_rate": 0.6667,
+        "second_win_rate": 0.6667
+      },
+      "ElfnoteKewlTune": {
+        "games": 6,
+        "win_rate": 0.6667,
+        "first_win_rate": 0.6667,
+        "second_win_rate": 0.6667
+      },
+      "Invoked": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.6667,
+        "second_win_rate": 0.3333
+      },
+      "Lunalight": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.0,
+        "second_win_rate": 1.0
+      },
+      "Maliss": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 0.6667
+      },
+      "Rikka": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 0.6667
+      },
+      "SacredBeast": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "SkyStriker": {
+        "games": 6,
+        "win_rate": 0.4167,
+        "first_win_rate": 0.8333,
+        "second_win_rate": 0.0
+      },
+      "Unchained": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Witchcrafter": {
+        "games": 6,
+        "win_rate": 1.0,
+        "first_win_rate": 1.0,
+        "second_win_rate": 1.0
+      },
+      "Yummy": {
+        "games": 6,
+        "win_rate": 0.5,
+        "first_win_rate": 0.3333,
+        "second_win_rate": 0.6667
+      }
+    }
+  }
+}

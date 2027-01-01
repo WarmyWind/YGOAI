@@ -734,6 +734,7 @@ def main():
     parser.add_argument("--t1-strict-cvar", action="store_true", default=False)
     parser.add_argument("--fork3-p12-thresh", type=float, default=0.85)
     parser.add_argument("--fork3-p3-min", type=float, default=0.08)
+    parser.add_argument("--opp-ckpt", type=str, default="", help="Optional separate opponent checkpoint (defaults to --checkpoint)")
     parser.add_argument("--opp-search-mode", type=str, default="none", choices=["none", "flat", "tree_v2", "puct_v1", "tree_v3_sh", "tree_v3_hybrid"])
     parser.add_argument("--opp-m-cand", type=int, default=6)
     parser.add_argument("--opp-k-worlds", type=int, default=6)
@@ -787,11 +788,18 @@ def main():
         fork3_p12_thresh=args.fork3_p12_thresh,
         fork3_p3_min=args.fork3_p3_min,
     )
+    opp_ckpt_p = (
+        ((repo / "scripts" / args.opp_ckpt).resolve() if not Path(args.opp_ckpt).is_absolute() else Path(args.opp_ckpt))
+        if args.opp_ckpt
+        else ckpt_p
+    )
+    opp_meta_p = opp_ckpt_p.parent / f"{opp_ckpt_p.stem}_meta.json"
+    opp_meta = json.loads(opp_meta_p.read_text(encoding="utf-8")) if opp_meta_p.exists() else meta
     opp_search_agent = None
     if args.opp_search_mode != "none":
         opp_search_agent = build_p3_search_agent(
-            repo, ckpt_p, priors, args.tau_p, args.tau_m, args.tau_h, args.c_scale,
-            deck_dir=deck_dir, meta=meta, t1_only=args.t1_only, max_replay_ms=args.max_replay_ms,
+            repo, opp_ckpt_p, priors, args.tau_p, args.tau_m, args.tau_h, args.c_scale,
+            deck_dir=deck_dir, meta=opp_meta, t1_only=args.t1_only, max_replay_ms=args.max_replay_ms,
             d1_t1=args.d1_t1, d2_t1=args.d2_t1, d_lbs=args.d_lbs, q_span_floor=args.q_span_floor,
             leaf_value_mode=args.leaf_value_mode, max_root_abs_v=args.max_root_abs_v,
             search_mode=args.opp_search_mode, m_cand=args.opp_m_cand, k_worlds=args.opp_k_worlds,
@@ -799,7 +807,7 @@ def main():
             c_prior=args.c_prior, opp_pessimism=args.opp_pessimism, dynamic_risk=args.dynamic_risk,
         )
     from s2_eval import LoadedS2Model
-    policy_model = LoadedS2Model("s2", ckpt_p, priors=priors, meta=meta, deck_hint=deck_names[0])
+    policy_model = LoadedS2Model("s2", opp_ckpt_p, priors=priors, meta=opp_meta, deck_hint=deck_names[0])
     deck_ord = False if args.force_no_deck_order else bool(meta.get("deck_order_critic", False))
     print(f"[search-cfg] mode={args.search_mode} opp={args.opp_search_mode} leaf_value_mode={search_agent.leaf_value_mode} critic_has_rnn={search_agent.critic_has_rnn} deck_ord={deck_ord} m={args.m_cand}->{args.m_keep} k={args.k_screen}->{args.k_worlds} F={args.screen_forks}->{args.tree_forks} plies={args.screen_plies}->{args.tree_plies} tail_k={args.cvar_tail_k} 3way={args.enable_3way_fork} c_prior={args.c_prior} opp_pess={args.opp_pessimism} dyn_risk={args.dynamic_risk}", flush=True)
 

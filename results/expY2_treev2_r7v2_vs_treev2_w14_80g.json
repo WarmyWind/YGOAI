@@ -1,0 +1,163 @@
+{
+  "checkpoint": "s4_d512_r7v2_bp01_qregret_16m_ws16.flax_model",
+  "t1_only": false,
+  "result": {
+    "total_games": 80,
+    "total_wins": 39.0,
+    "draws": 0,
+    "win_rate": 0.4875,
+    "win_rate_19d": 0.4868,
+    "paired_swept_19d": "3-4",
+    "p_value_mcnemar_19d": 1.0,
+    "avg_max_forks": 20.22,
+    "avg_min_forks": 6.77,
+    "going_first_win_rate": 0.6,
+    "going_second_win_rate": 0.375,
+    "paired_swept_by_search": 3,
+    "paired_swept_by_policy": 4,
+    "decisive_pairs": 7,
+    "paired_tied_seeds": 33,
+    "p_value_independent_mcnemar": 1.0,
+    "p_value_overall_binom": 0.911072121226093,
+    "trigger_rate": 0.1742,
+    "disagree_rate_when_triggered": 0.1371,
+    "stage_counts": {
+      "none": 5259,
+      "tree_v2_t1": 433,
+      "tree_v2_mid": 679,
+      "decided_skip": 352,
+      "tree_v2_mid_lethal": 121,
+      "unsafe_set_skip": 232,
+      "replay_budget_skip": 2
+    },
+    "avg_search_ms": 535.46,
+    "p95_search_ms": 1285.96,
+    "avg_spawn_ms": 198.18,
+    "p95_spawn_ms": 834.49,
+    "max_spawn_ms": 2180.79,
+    "avg_game_ms": 15955.49,
+    "elapsed_s": 1281.65,
+    "per_deck": {
+      "Artmage": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Blitzclique": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.5
+      },
+      "Branded": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.5
+      },
+      "BrandedChaosRitual": {
+        "games": 4,
+        "win_rate": 0.75,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.5
+      },
+      "ChaosRitual": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.5
+      },
+      "ClownCrew": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.5
+      },
+      "DarkMagician": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.0,
+        "second_win_rate": 1.0
+      },
+      "DarkMagicianChaosRitual": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Dracotail": {
+        "games": 4,
+        "win_rate": 0.25,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.0
+      },
+      "Elfnote": {
+        "games": 4,
+        "win_rate": 0.25,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.0
+      },
+      "ElfnoteKewlTune": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Invoked": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.0,
+        "second_win_rate": 1.0
+      },
+      "Lunalight": {
+        "games": 4,
+        "win_rate": 0.25,
+        "first_win_rate": 0.0,
+        "second_win_rate": 0.5
+      },
+      "Maliss": {
+        "games": 4,
+        "win_rate": 0.75,
+        "first_win_rate": 0.5,
+        "second_win_rate": 1.0
+      },
+      "Rikka": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "SacredBeast": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "SkyStriker": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 0.0,
+        "second_win_rate": 1.0
+      },
+      "Unchained": {
+        "games": 4,
+        "win_rate": 0.5,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.0
+      },
+      "Witchcrafter": {
+        "games": 4,
+        "win_rate": 0.25,
+        "first_win_rate": 0.5,
+        "second_win_rate": 0.0
+      },
+      "Yummy": {
+        "games": 4,
+        "win_rate": 0.75,
+        "first_win_rate": 1.0,
+        "second_win_rate": 0.5
+      }
+    }
+  }
+}

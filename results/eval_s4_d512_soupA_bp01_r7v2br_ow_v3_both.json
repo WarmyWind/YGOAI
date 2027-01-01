@@ -1,0 +1,299 @@
+{
+  "ckpt_a": "checkpoints/s4_d512_soupA_bp01_r7v2br_ws16.flax_model",
+  "ckpt_b": "checkpoints/s4_d512_8l_w14_phaseC_ws16.flax_model",
+  "manifest": "assets/deck_md_2026_rand_manifest_v3.json",
+  "num_heldout_decks": 60,
+  "timestamp": "2027-01-01 09:13:27",
+  "h2h_argmax": {
+    "mode": "argmax",
+    "games": 240,
+    "pairs": 120,
+    "wr_20d": 0.5083,
+    "ci_20d": [
+      0.4455,
+      0.571
+    ],
+    "sweeps_20d": {
+      "a_sweep": 15,
+      "b_sweep": 13,
+      "split": 92
+    },
+    "p_value_20d": 0.850554,
+    "wr_19d": 0.5143,
+    "ci_19d": [
+      0.447,
+      0.581
+    ],
+    "sweeps_19d": {
+      "a_sweep": 14,
+      "b_sweep": 11,
+      "split": 80
+    },
+    "p_value_19d": 0.690038,
+    "going_1st_wr": 0.5833,
+    "going_2nd_wr": 0.4333,
+    "draws": 0,
+    "timeouts": 0,
+    "avg_len": 223.0,
+    "by_opp_style": {
+      "anti_combo_nibiru": {
+        "n": 78,
+        "wr": 0.4359
+      },
+      "blind_2nd_breaker": {
+        "n": 82,
+        "wr": 0.561
+      },
+      "heavy_trap": {
+        "n": 80,
+        "wr": 0.525
+      }
+    },
+    "by_my_style": {
+      "anti_combo_nibiru": {
+        "n": 78,
+        "wr": 0.6154
+      },
+      "blind_2nd_breaker": {
+        "n": 82,
+        "wr": 0.3902
+      },
+      "heavy_trap": {
+        "n": 80,
+        "wr": 0.525
+      }
+    },
+    "by_style_paired": {
+      "anti_combo_nibiru": {
+        "n_my": 78,
+        "n_opp": 78,
+        "wr": 0.5256
+      },
+      "blind_2nd_breaker": {
+        "n_my": 82,
+        "n_opp": 82,
+        "wr": 0.4756
+      },
+      "heavy_trap": {
+        "n_my": 80,
+        "n_opp": 80,
+        "wr": 0.525
+      }
+    }
+  },
+  "h2h_sample": {
+    "mode": "sample",
+    "games": 240,
+    "pairs": 120,
+    "wr_20d": 0.5417,
+    "ci_20d": [
+      0.4785,
+      0.6036
+    ],
+    "sweeps_20d": {
+      "a_sweep": 19,
+      "b_sweep": 9,
+      "split": 92
+    },
+    "p_value_20d": 0.087159,
+    "wr_19d": 0.5429,
+    "ci_19d": [
+      0.4753,
+      0.6089
+    ],
+    "sweeps_19d": {
+      "a_sweep": 16,
+      "b_sweep": 7,
+      "split": 82
+    },
+    "p_value_19d": 0.09314,
+    "going_1st_wr": 0.6333,
+    "going_2nd_wr": 0.45,
+    "draws": 0,
+    "timeouts": 0,
+    "avg_len": 224.8,
+    "by_opp_style": {
+      "anti_combo_nibiru": {
+        "n": 78,
+        "wr": 0.4615
+      },
+      "blind_2nd_breaker": {
+        "n": 82,
+        "wr": 0.622
+      },
+      "heavy_trap": {
+        "n": 80,
+        "wr": 0.5375
+      }
+    },
+    "by_my_style": {
+      "anti_combo_nibiru": {
+        "n": 78,
+        "wr": 0.641
+      },
+      "blind_2nd_breaker": {
+        "n": 82,
+        "wr": 0.4512
+      },
+      "heavy_trap": {
+        "n": 80,
+        "wr": 0.5375
+      }
+    },
+    "by_style_paired": {
+      "anti_combo_nibiru": {
+        "n_my": 78,
+        "n_opp": 78,
+        "wr": 0.5513
+      },
+      "blind_2nd_breaker": {
+        "n_my": 82,
+        "n_opp": 82,
+        "wr": 0.5366
+      },
+      "heavy_trap": {
+        "n_my": 80,
+        "n_opp": 80,
+        "wr": 0.5375
+      }
+    }
+  },
+  "selfplay_diag": {
+    "episodes": 400,
+    "total_steps": 89598,
+    "draws": 0,
+    "timeouts": 0,
+    "toggle_domain_rand": true,
+    "choose_turn_order": false,
+    "seed_base": 98000,
+    "critic_auroc": 0.9294,
+    "critic_bss": 0.554,
+    "critic_ece": 0.0166,
+    "obs_val_auroc": 0.8513,
+    "obs_val_bss": 0.3552,
+    "obs_val_ece": 0.0112,
+    "deck_acc_t2": 0.913,
+    "deck_acc_t3p": 0.9767,
+    "belief_overall_macro_auroc": 0.83,
+    "belief_within_deck_macro_auroc": 0.8118,
+    "belief_within_deck_macro_auroc_no_toggle": 0.7902,
+    "phase_b_toggle_audit": {
+      "flash_step_rate": 0.4637,
+      "silent_5th_step_rate": 0.1521,
+      "imperm_col_active_steps": 1400,
+      "per_handtrap": {
+        "Ash Blossom": {
+          "within_auroc_real": 0.9039,
+          "within_auroc_no_toggle": 0.8683,
+          "delta_auroc_toggle": 0.0356,
+          "mean_p_flashed": 0.0583,
+          "mean_p_unflashed": 0.0465,
+          "true_rate_flashed": 0.0653,
+          "true_rate_unflashed": 0.0555,
+          "mean_p_silent_5th": 0.0236,
+          "true_rate_silent_5th": 0.0271
+        },
+        "Maxx \"C\"": {
+          "within_auroc_real": 0.9403,
+          "within_auroc_no_toggle": 0.8789,
+          "delta_auroc_toggle": 0.0614,
+          "mean_p_flashed": 0.0295,
+          "mean_p_unflashed": 0.0134,
+          "true_rate_flashed": 0.0268,
+          "true_rate_unflashed": 0.014,
+          "mean_p_silent_5th": 0.0009,
+          "true_rate_silent_5th": 0.001
+        },
+        "Infinite Impermanence": {
+          "within_auroc_real": 0.8843,
+          "within_auroc_no_toggle": 0.872,
+          "delta_auroc_toggle": 0.0123,
+          "mean_p_flashed": 0.057,
+          "mean_p_unflashed": 0.0343,
+          "true_rate_flashed": 0.0487,
+          "true_rate_unflashed": 0.0287,
+          "mean_p_silent_5th": 0.0135,
+          "true_rate_silent_5th": 0.0124
+        },
+        "Nibiru": {
+          "within_auroc_real": 0.7776,
+          "within_auroc_no_toggle": 0.7354,
+          "delta_auroc_toggle": 0.0422,
+          "mean_p_flashed": 0.0348,
+          "mean_p_unflashed": 0.0441,
+          "true_rate_flashed": 0.045,
+          "true_rate_unflashed": 0.0613,
+          "mean_p_silent_5th": 0.0184,
+          "true_rate_silent_5th": 0.0145
+        },
+        "Effect Veiler": {
+          "within_auroc_real": 0.7986,
+          "within_auroc_no_toggle": 0.7766,
+          "delta_auroc_toggle": 0.022,
+          "mean_p_flashed": 0.0241,
+          "mean_p_unflashed": 0.0195,
+          "true_rate_flashed": 0.021,
+          "true_rate_unflashed": 0.0225,
+          "mean_p_silent_5th": 0.0028,
+          "true_rate_silent_5th": 0.0001
+        }
+      }
+    },
+    "belief_overall_per_threat": {
+      "Ash Blossom": 0.9022,
+      "Maxx \"C\"": 0.9311,
+      "Mulcharmy Fuwaross": 0.8703,
+      "Mulcharmy Purulia": 0.7677,
+      "Infinite Impermanence": 0.8661,
+      "Nibiru": 0.8086,
+      "Effect Veiler": 0.8451,
+      "Ghost Belle": 0.7942,
+      "Droll & Lock Bird": 0.8331,
+      "Ghost Ogre": 0.8839,
+      "Dominus Impulse": 0.9261,
+      "Dominus Purge": 0.9602,
+      "Forbidden Droplet": 0.6565,
+      "Triple Tactics Talent": 0.7728,
+      "Crossout Designator": 0.9407,
+      "Artifact Lancea": 0.9066,
+      "Cosmic Cyclone": 0.7495,
+      "Widow Anchor": 0.9709,
+      "Super Polymerization": 0.9961,
+      "Evenly Matched": 0.7925,
+      "Red Reboot": 0.6565,
+      "Gameciel, the Sea Turtle Kaiju": 0.7012,
+      "Solemn Judgment": 0.6928,
+      "Destructive Daruma Karma Cannon": 0.7728,
+      "Dimensional Barrier": 0.7291,
+      "Any Handtrap (Hand)": 0.8527
+    },
+    "belief_within_deck_per_threat": {
+      "Ash Blossom": 0.9039,
+      "Maxx \"C\"": 0.9403,
+      "Mulcharmy Fuwaross": 0.8846,
+      "Mulcharmy Purulia": 0.8091,
+      "Infinite Impermanence": 0.8843,
+      "Nibiru": 0.7776,
+      "Effect Veiler": 0.7986,
+      "Ghost Belle": 0.7425,
+      "Droll & Lock Bird": 0.8449,
+      "Ghost Ogre": 0.8596,
+      "Dominus Impulse": 0.8344,
+      "Dominus Purge": 0.8088,
+      "Forbidden Droplet": 0.7103,
+      "Triple Tactics Talent": 0.7237,
+      "Crossout Designator": 0.953,
+      "Artifact Lancea": 0.8551,
+      "Cosmic Cyclone": 0.7918,
+      "Widow Anchor": 0.7696,
+      "Super Polymerization": 0.9524,
+      "Evenly Matched": 0.7589,
+      "Red Reboot": 0.7016,
+      "Gameciel, the Sea Turtle Kaiju": 0.7586,
+      "Solemn Judgment": 0.7128,
+      "Destructive Daruma Karma Cannon": 0.7699,
+      "Dimensional Barrier": 0.7189,
+      "Any Handtrap (Hand)": 0.842
+    }
+  }
+}

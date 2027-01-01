@@ -26,6 +26,8 @@ def check_lf_and_compile():
         REPO / "tools" / "audit_plasticity.py",
         REPO / "tools" / "shadow_verify_vrpo.py",
         REPO / "tools" / "p5_contingent_t1_synth.py",
+        REPO / "tools" / "model_soup.py",
+        REPO / "tools" / "p3_search_eval.py",
         REPO / "ygoai" / "rl" / "jax" / "search_p3.py",
         REPO / "ygoai" / "rl" / "jax" / "agent_p2.py",
         REPO / "ygoai" / "rl" / "jax" / "rnad.py",
@@ -284,6 +286,10 @@ def check_tier0_codex_invariants() -> None:
     assert "search_aux_unified_opt" in cl and "search_aux_target_key" in cl
     assert 'new_p = {**new_p, "critic": agent_state.params["critic"]}' in cl
 
+    lh = (REPO / "tools/lium_h100/lium_h100_stage0_stage1.sh").read_text(encoding="utf-8")
+    assert "--exit-temp 0.035" in lh
+    assert "bench_h100_gpu_d512_e128_s64_mb8" in lh
+
 
 def check_vrpo_and_plasticity_invariants() -> None:
     """Verify VRPO zero-init Q-head, --opp-greedy zero-bias guard, distributed beta*, and Layer 6-7 wake-up LR."""
@@ -309,6 +315,22 @@ def check_vrpo_and_plasticity_invariants() -> None:
     assert "args.num_layers" not in cl, "Args has m1.num_layers, never top-level args.num_layers!"
     assert "def _is_actor_added_layer_leaf(" in cl
     assert "range(al_start, al_end)" in cl, "Must bound added layers strictly below num_layers to exclude history layers!"
+    # VRPO (D-03) cleanba_p3_league.py wiring invariants
+    assert "use_q_head: bool = False" in cl
+    assert 'vrpo_beta_mode: Literal["off", "shadow", "adaptive", "fixed"] = "off"' in cl
+    assert "return_q_values=args.use_q_head" in cl
+    assert "def _is_critic_q_leaf(" in cl
+    assert "q_sa_all = jax.lax.stop_gradient(new_values)[:, None] + q_adv_out.astype(jnp.float32)" in cl
+    assert "is_opp_greedy_flat =" in cl
+    assert "compute_centered_q_control_variate(" in cl
+    assert "compute_centered_cv_trace(" in cl
+    assert 'ep0_vrpo_suff = jax.lax.psum(ep0_vrpo_suff, axis_name="local_devices")' in cl
+    assert 'if args.vrpo_beta_mode in ("adaptive", "fixed"):' in cl
+    # L6/7-Only Search-Residual Adapter flag in w15_exit_kl_distill.py & --opp-ckpt in p3_search_eval.py
+    w15d = (REPO / "tools/w15_exit_kl_distill.py").read_text(encoding="utf-8")
+    assert "--only-added-layers" in w15d and "if args.only_added_layers:" in w15d
+    p3e = (REPO / "tools/p3_search_eval.py").read_text(encoding="utf-8")
+    assert '"--opp-ckpt"' in p3e
 
 
 if __name__ == "__main__":

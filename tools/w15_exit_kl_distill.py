@@ -78,6 +78,7 @@ def load_dedup_shards(
     target_rc: int,
     val_z_blend: float,
     val_frac: float = 0.10,
+    val_file_substr: str = "",
 ) -> Tuple[Dict[str, np.ndarray], Dict[str, np.ndarray]]:
     files = sorted(
         p for p in shard_dir.glob("*.npz")
@@ -125,6 +126,11 @@ def load_dedup_shards(
             else:
                 vs = np.full((n,), np.nan, dtype=np.float32)
             zo = z["z_outcome"].astype(np.float32) if "z_outcome" in z else np.full((n,), np.nan, dtype=np.float32)
+            if "q_best" in z and "q_second" in z:
+                dq = np.maximum(z["q_best"].astype(np.float32) - z["q_second"].astype(np.float32), 0.0)
+                dq = np.where(np.isfinite(dq), dq, 0.0).astype(np.float32)
+            else:
+                dq = np.full((n,), -1.0, dtype=np.float32)
             zb = float(np.clip(val_z_blend, 0.0, 1.0))
             ok_z = np.isfinite(zo) & (np.abs(zo) > 1e-6)
             v_tgt = np.where(ok_z & np.isfinite(vs), (1.0 - zb) * vs + zb * zo, vs)
@@ -140,24 +146,37 @@ def load_dedup_shards(
                 "pi_search": pi,
                 "v_tgt": v_tgt,
                 "z_outcome": zo,
+                "dq": dq,
             }
-            # Per-shard contiguous tail split: zero episode leakage AND balanced tree_v2 + tree_v3_hybrid coverage in val!
-            cut = max(1, int(round(n * (1.0 - vf))))
-            if cut >= n:
-                tr_chunks.append(full_c)
+            if val_file_substr:
+                is_val_f = val_file_substr in p.name
+                if is_val_f:
+                    va_chunks.append(full_c)
+                    tag = f"VAL-FILE(va={n})"
+                else:
+                    tr_chunks.append(full_c)
+                    tag = f"TR-FILE(tr={n})"
             else:
-                tr_chunks.append({k: v[:cut] for k, v in full_c.items()})
-                va_chunks.append({k: v[cut:] for k, v in full_c.items()})
+                # Per-shard contiguous tail split: zero episode leakage AND balanced tree_v2 + tree_v3_hybrid coverage in val!
+                cut = max(1, int(round(n * (1.0 - vf))))
+                if cut >= n:
+                    tr_chunks.append(full_c)
+                else:
+                    tr_chunks.append({k: v[:cut] for k, v in full_c.items()})
+                    va_chunks.append({k: v[cut:] for k, v in full_c.items()})
+                tag = f"tr={min(cut, n)}, va={max(0, n - cut)}"
             print(
-                f"  [shard] {p.name}: N={n} (tr={min(cut, n)}, va={max(0, n - cut)}) mask_nz={int(np.count_nonzero(mask))} "
+                f"  [shard] {p.name}: N={n} ({tag}) mask_nz={int(np.count_nonzero(mask))} "
                 f"rstate_dim={rs.shape[-1]} v_finite={int(np.isfinite(v_tgt).sum())}",
                 flush=True,
             )
 
+    if not tr_chunks or not va_chunks:
+        raise ValueError(f"Empty split: tr_chunks={len(tr_chunks)}, va_chunks={len(va_chunks)}, val_file_substr={val_file_substr!r}")
     ds_tr = {k: np.concatenate([c[k] for c in tr_chunks], axis=0) for k in tr_chunks[0].keys()}
     ds_va = {k: np.concatenate([c[k] for c in va_chunks], axis=0) for k in va_chunks[0].keys()}
     print(
-        f"[shards] Loaded {len(tr_chunks)} files -> raw={tot_raw} | train={len(ds_tr['pi_search'])} | val={len(ds_va['pi_search'])}",
+        f"[shards] Loaded {len(files)} files (tr_f={len(tr_chunks)}, va_f={len(va_chunks)}) -> raw={tot_raw} | train={len(ds_tr['pi_search'])} | val={len(ds_va['pi_search'])}",
         flush=True,
     )
     return ds_tr, ds_va
@@ -190,7 +209,16 @@ def main():
     ap.add_argument("--val-z-blend", type=float, default=0.50, help="Blend weight for z_outcome in (1-b)*v_search + b*z_outcome")
     ap.add_argument("--stratified-reweight", action="store_true", default=True)
     ap.add_argument("--no-stratified-reweight", dest="stratified_reweight", action="store_false")
+    ap.add_argument("--margin-weight", action="store_true", default=False, help="Apply 0.25 + 0.75*(p_top1 - p_top2) margin weight matching cleanba_p3_league")
+    ap.add_argument("--dq-floor", type=float, default=-1.0, help="If >= 0, weight disagree rows by continuous Q-regret clip((dq - dq_floor)/dq_scale, 0, dq_cap) to zero out noisy K=6 ties (dq < floor)")
+    ap.add_argument("--dq-scale", type=float, default=0.15, help="Scale denominator for continuous Q-regret weighting")
+    ap.add_argument("--dq-cap", type=float, default=3.0, help="Max weight cap for continuous Q-regret weighting")
+    ap.add_argument("--freeze-gru", action="store_true", default=False, help="Freeze GRUCell params during 1-step supervised ExIt to prevent rstate rotation")
+    ap.add_argument("--only-added-layers", action="store_true", default=False, help="Zero-forgetting Search-Residual Adapter: freeze L0..L5, GRU, History, and heads; train ONLY zero-init expanded layers [start_idx, num_layers)")
+    ap.add_argument("--added-layers-lr-mult", type=float, default=1.0, help="LR multiplier for zero-init expanded encoder layers [start_idx, num_layers)")
+    ap.add_argument("--added-layers-start-idx", type=int, default=6)
     ap.add_argument("--val-frac", type=float, default=0.10)
+    ap.add_argument("--val-file-substr", default="", help="If non-empty, hold out all shard filenames containing this substring as 100% unseen file-level validation set")
     ap.add_argument("--seed", type=int, default=20261224)
     ap.add_argument("--summary-json", default="../runs_s2/w14_exit_strong_summary.json")
     args = ap.parse_args()
@@ -211,7 +239,7 @@ def main():
     target_rc = int(m.rnn_channels)
     prefixes = [x.strip() for x in args.prefixes.split(",") if x.strip()]
     ds_tr, ds_va = load_dedup_shards(
-        Path(args.shard_dir).resolve(), prefixes, target_nc, target_mo, target_rc, args.val_z_blend, args.val_frac
+        Path(args.shard_dir).resolve(), prefixes, target_nc, target_mo, target_rc, args.val_z_blend, args.val_frac, args.val_file_substr
     )
 
     n_train = len(ds_tr["pi_search"])
@@ -259,18 +287,40 @@ def main():
     })
     params_actor = jax.device_put(actor_vars["params"])
 
-    # Freeze Embed_0, BeliefHead_0, TurnOrderHead_mlp, TurnOrderHead_out!
+    # Freeze Embed_0, BeliefHead_0, TurnOrderHead_mlp, TurnOrderHead_out (and optionally GRUCell)!
+    al_mult = float(args.added_layers_lr_mult)
+    al_start = int(args.added_layers_start_idx)
+    al_end = int(m.num_layers)
+    al_targets = {f"LlamaEncoderLayer_{i}" for i in range(al_start, al_end)} | {
+        f"EncoderLayer_{i}" for i in range(al_start, al_end)
+    }
+
     def _make_labels(tree):
         def _walk(node, path):
             if isinstance(node, dict):
                 return {k: _walk(v, path + (str(k),)) for k, v in node.items()}
+            if args.only_added_layers:
+                if any(seg in al_targets for seg in path):
+                    return "train"
+                if args.val_coef > 0.0 and any(b in path for b in ("ObsValueHead", "ObsRawValueHead")):
+                    return "train"
+                return "frozen"
             if any(b in path for b in ("BeliefHead_0", "TurnOrderHead_mlp", "TurnOrderHead_out")):
                 return "frozen"
             if "CardLookup" in path and "Embed_0" in path:
                 return "frozen"
+            if args.freeze_gru and any("GRUCell" in seg for seg in path):
+                return "frozen"
             if args.val_coef <= 0.0 and any(b in path for b in ("ObsValueHead", "ObsRawValueHead")):
                 return "frozen"
             return "train"
+        return _walk(tree, ())
+
+    def _is_added_layer_leaf(tree):
+        def _walk(node, path):
+            if isinstance(node, dict):
+                return {k: _walk(v, path + (str(k),)) for k, v in node.items()}
+            return any(seg in al_targets for seg in path)
         return _walk(tree, ())
 
     steps_per_ep = n_train // args.batch_size
@@ -283,10 +333,13 @@ def main():
         decay_steps=total_steps,
         end_value=args.lr * float(args.min_lr_ratio),
     )
-    train_tx = optax.chain(
+    train_ops = [
         optax.clip_by_global_norm(1.0),
         optax.adamw(learning_rate=lr_sched, weight_decay=float(args.weight_decay), eps=1e-5),
-    )
+    ]
+    if al_mult != 1.0 and al_start < al_end:
+        train_ops.append(optax.masked(optax.scale(al_mult), _is_added_layer_leaf))
+    train_tx = optax.chain(*train_ops)
     tx = optax.apply_if_finite(
         optax.multi_transform({"train": train_tx, "frozen": optax.set_to_zero()}, _make_labels(params_actor)),
         max_consecutive_errors=20,
@@ -302,9 +355,13 @@ def main():
     s_cspan = float(max(0.05, args.conf_span))
     s_vc = float(max(0.0, args.val_coef)) if m.use_obs_value else 0.0
     s_strat = bool(args.stratified_reweight)
+    s_margin_w = bool(args.margin_weight)
+    s_dq_floor = float(args.dq_floor)
+    s_dq_scale = float(max(0.01, args.dq_scale))
+    s_dq_cap = float(max(0.2, args.dq_cap))
     use_raw_v = bool(m.use_raw_value_head)
 
-    def _compute_batch_metrics(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, use_blind: bool = False):
+    def _compute_batch_metrics(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq, use_blind: bool = False):
         av = {"params": p_a, "batch_stats": {}}
         bsz = batch_obs["global_"].shape[0]
         done_z = jnp.zeros((bsz,), dtype=jnp.bool_)
@@ -390,14 +447,24 @@ def main():
         p_raw_norm = p_raw / jnp.maximum(jnp.sum(p_raw, axis=-1, keepdims=True), 1e-8)
         raw_top1 = jnp.max(p_raw_norm, axis=-1)
         conf_w = jnp.clip((raw_top1 - s_cfloor) / s_cspan, 0.0, 1.0) if s_cfloor > 0.0 else jnp.ones_like(raw_top1)
+        if s_margin_w:
+            top2_p = jax.lax.top_k(p_tgt, 2)[0]
+            m_w = 0.25 + 0.75 * jnp.clip(top2_p[:, 0] - top2_p[:, 1], 0.0, 1.0)
+        else:
+            m_w = jnp.ones_like(raw_top1)
+        if s_dq_floor >= 0.0:
+            dq_has = batch_dq >= 0.0
+            dq_w = jnp.where(dq_has, jnp.clip((batch_dq - s_dq_floor) / s_dq_scale, 0.0, s_dq_cap), 1.0)
+        else:
+            dq_w = jnp.ones_like(raw_top1)
 
         if s_dis_only:
-            # Stage 1B Cure: ZERO search-KL de-sharpening on agree states; confident sharp KL ONLY on disagree states!
-            w_row = jnp.where(valid_row & (~agree_base), conf_w * bal, 0.0)
+            # Stage 1B / Q-Regret Cure: ZERO search-KL de-sharpening on agree states; focus ONLY on high-regret disagree states!
+            w_row = jnp.where(valid_row & (~agree_base), conf_w * m_w * dq_w * bal, 0.0)
             w_den = jnp.maximum(jnp.sum(valid_row.astype(jnp.float32) * bal), 1.0)
             kl_s_mean = jnp.sum(w_row * kl_search) / w_den
         else:
-            w_row = jnp.where(valid_row, jnp.where(agree_base, 1.0, s_dw * conf_w) * bal, 0.0)
+            w_row = jnp.where(valid_row, jnp.where(agree_base, 1.0, s_dw * conf_w * dq_w) * m_w * bal, 0.0)
             w_den = jnp.maximum(jnp.sum(w_row), 1.0)
             kl_s_mean = jnp.sum(w_row * kl_search) / w_den
 
@@ -406,6 +473,11 @@ def main():
         kl_b_agree = jnp.sum(jnp.where(valid_row & agree_base, kl_base, 0.0)) / jnp.maximum(jnp.sum((valid_row & agree_base).astype(jnp.float32)), 1.0)
         ent_t_mean = jnp.sum(jnp.where(valid_row, ent_theta, 0.0)) / n_vrow
         ent_r_mean = jnp.sum(jnp.where(valid_row, ent_ref, 0.0)) / n_vrow
+        v_lg_mask = (~a_mask) & valid_row[:, None]
+        v_lg_cnt = jnp.maximum(jnp.sum(v_lg_mask.astype(jnp.float32)), 1.0)
+        lg_f = logits.astype(jnp.float32)
+        lg_mu = jnp.sum(jnp.where(v_lg_mask, lg_f, 0.0)) / v_lg_cnt
+        lg_std = jnp.sqrt(jnp.maximum(jnp.sum(jnp.where(v_lg_mask, (lg_f - lg_mu) ** 2, 0.0)) / v_lg_cnt, 1e-8))
 
         loss = kl_s_mean + s_anc * (0.25 * kl_b_mean + 0.75 * kl_b_agree)
         val_loss = jnp.float32(0.0)
@@ -431,20 +503,25 @@ def main():
         agree_r = jnp.sum(jnp.where(valid_row, agree_cur.astype(jnp.float32), 0.0)) / n_vrow
         keep_ag_r = jnp.sum(jnp.where(valid_row & agree_base, stay_on_agree.astype(jnp.float32), 0.0)) / jnp.maximum(jnp.sum((valid_row & agree_base).astype(jnp.float32)), 1.0)
         flip_dis_r = jnp.sum(jnp.where(valid_row & (~agree_base), flip_on_disagree.astype(jnp.float32), 0.0)) / jnp.maximum(jnp.sum((valid_row & (~agree_base)).astype(jnp.float32)), 1.0)
-        return loss, (kl_s_mean, kl_b_mean, agree_r, keep_ag_r, flip_dis_r, val_loss, v_pred_out, ent_t_mean, ent_r_mean)
+        hiq_dis = valid_row & (~agree_base) & (batch_dq >= 0.12)
+        hiq_flip = jnp.sum(jnp.where(hiq_dis, flip_on_disagree.astype(jnp.float32), 0.0))
+        hiq_cnt = jnp.sum(hiq_dis.astype(jnp.float32))
+        ev_flip = jnp.sum(jnp.where(valid_row & (~agree_base) & (batch_dq > 0.0), jnp.where(flip_on_disagree, batch_dq, 0.0), 0.0))
+        ev_tot = jnp.sum(jnp.where(valid_row & (~agree_base) & (batch_dq > 0.0), batch_dq, 0.0))
+        return loss, (kl_s_mean, kl_b_mean, agree_r, keep_ag_r, flip_dis_r, val_loss, v_pred_out, ent_t_mean, ent_r_mean, lg_std, hiq_flip, hiq_cnt, ev_flip, ev_tot)
 
     @jax.jit
-    def eval_batch_fn(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo):
-        return _compute_batch_metrics(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, use_blind=False)
+    def eval_batch_fn(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq):
+        return _compute_batch_metrics(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq, use_blind=False)
 
     @jax.jit
-    def eval_batch_blind_fn(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo):
-        return _compute_batch_metrics(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, use_blind=True)
+    def eval_batch_blind_fn(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq):
+        return _compute_batch_metrics(p_a, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq, use_blind=True)
 
     @jax.jit
-    def train_step_fn(p_a, o_st, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo):
+    def train_step_fn(p_a, o_st, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq):
         (loss, aux), grads = jax.value_and_grad(
-            lambda p: _compute_batch_metrics(p, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, use_blind=False),
+            lambda p: _compute_batch_metrics(p, batch_obs, batch_rs, batch_pi, batch_vt, batch_zo, batch_dq, use_blind=False),
             has_aux=True,
         )(p_a)
         gn = optax.global_norm(grads)
@@ -454,18 +531,21 @@ def main():
 
     def _slice(ds_obj, idxs):
         bo = {k: ds_obj[k][idxs] for k in ("cards_", "card_ext_", "global_", "dyn_", "actions_", "h_actions_", "mask_")}
-        return bo, ds_obj["rstate"][idxs], ds_obj["pi_search"][idxs], ds_obj["v_tgt"][idxs], ds_obj["z_outcome"][idxs]
+        return bo, ds_obj["rstate"][idxs], ds_obj["pi_search"][idxs], ds_obj["v_tgt"][idxs], ds_obj["z_outcome"][idxs], ds_obj["dq"][idxs]
 
     def _run_val(p_a, blind: bool = False):
         fn = eval_batch_blind_fn if blind else eval_batch_fn
         vals = []
         vpreds, ztrues = [], []
+        hiq_f_sum, hiq_c_sum, ev_f_sum, ev_t_sum = 0.0, 0.0, 0.0, 0.0
         for s in range(0, n_val - args.batch_size + 1, args.batch_size):
             idxs = np.arange(s, s + args.batch_size)
-            bo, br, bp, bv, bz = _slice(ds_va, idxs)
-            _, aux = fn(p_a, bo, br, bp, bv, bz)
-            kl_s, kl_b, ag, kag, fdis, vl, vp, et, er = aux
-            vals.append([float(kl_s), float(kl_b), float(ag), float(kag), float(fdis), float(vl), float(et), float(er)])
+            bo, br, bp, bv, bz, bdq = _slice(ds_va, idxs)
+            _, aux = fn(p_a, bo, br, bp, bv, bz, bdq)
+            kl_s, kl_b, ag, kag, fdis, vl, vp, et, er, lstd, hqf, hqc, evf, evt = aux
+            vals.append([float(kl_s), float(kl_b), float(ag), float(kag), float(fdis), float(vl), float(et), float(er), float(lstd)])
+            hiq_f_sum += float(hqf); hiq_c_sum += float(hqc)
+            ev_f_sum += float(evf); ev_t_sum += float(evt)
             vp_np = np.asarray(vp, dtype=np.float32)
             ok = np.isfinite(bz) & (np.abs(bz) > 1e-6)
             if np.any(ok):
@@ -485,9 +565,12 @@ def main():
             "agree": round(float(arr[2]), 4),
             "keep_on_agree": round(float(arr[3]), 4),
             "flip_on_disagree": round(float(arr[4]), 4),
+            "flip_hiq_012": round(hiq_f_sum / max(hiq_c_sum, 1.0), 4),
+            "ev_gap_captured": round(ev_f_sum / max(ev_t_sum, 1e-6), 4),
             "val_loss": round(float(arr[5]), 5),
             "ent_theta": round(float(arr[6]), 4),
             "ent_base": round(float(arr[7]), 4),
+            "logit_std": round(float(arr[8]), 3),
             "obs_raw_v_brier": round(brier, 5) if brier is not None else None,
             "obs_raw_v_bss": round(bss, 4) if bss is not None else None,
         }
@@ -539,24 +622,51 @@ def main():
     rng = np.random.default_rng(args.seed)
     history = [{"epoch": 0, "val_blind": v0_blind, "val": v0_clean}]
 
+    def _gru_and_l67_diag(p_a):
+        p_h = jax.device_get(p_a)
+        r_h = jax.device_get(ref_actor_vars["params"])
+        num, den = 0.0, 0.0
+        l6_rms, l7_rms = 0.0, 0.0
+        def _walk(a, b, path):
+            nonlocal num, den, l6_rms, l7_rms
+            if isinstance(a, dict):
+                for k in a:
+                    _walk(a[k], b[k], path + (str(k),))
+                return
+            if any("GRUCell" in seg for seg in path):
+                da = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+                ba = np.asarray(b, dtype=np.float64)
+                num += float(np.sum(da * da))
+                den += float(np.sum(ba * ba))
+            if "LlamaEncoderLayer_6" in path and path[-1] == "kernel" and "Dense_2" in path:
+                l6_rms = float(np.sqrt(np.mean(np.asarray(a, dtype=np.float64) ** 2)))
+            if "LlamaEncoderLayer_7" in path and path[-1] == "kernel" and "Dense_2" in path:
+                l7_rms = float(np.sqrt(np.mean(np.asarray(a, dtype=np.float64) ** 2)))
+        _walk(p_h, r_h, ())
+        return round(math.sqrt(num / max(den, 1e-12)), 5), round(l6_rms, 5), round(l7_rms, 5)
+
     for ep in range(1, args.epochs + 1):
         t_ep = time.perf_counter()
         perm = rng.permutation(n_train)
         tr_stats = []
         for b_i in range(steps_per_ep):
             idxs = perm[b_i * args.batch_size : (b_i + 1) * args.batch_size]
-            bo, br, bp, bv, bz = _slice(ds_tr, idxs)
-            params_actor, opt_state, loss_j, gn_j, aux = train_step_fn(params_actor, opt_state, bo, br, bp, bv, bz)
-            kl_s, kl_b, ag, kag, fdis, vl, _, et, er = aux
-            tr_stats.append([float(loss_j), float(gn_j), float(kl_s), float(kl_b), float(ag), float(kag), float(fdis), float(vl), float(et), float(er)])
+            bo, br, bp, bv, bz, bdq = _slice(ds_tr, idxs)
+            params_actor, opt_state, loss_j, gn_j, aux = train_step_fn(params_actor, opt_state, bo, br, bp, bv, bz, bdq)
+            kl_s, kl_b, ag, kag, fdis, vl, _, et, er, lstd, _, _, _, _ = aux
+            tr_stats.append([float(loss_j), float(gn_j), float(kl_s), float(kl_b), float(ag), float(kag), float(fdis), float(vl), float(et), float(er), float(lstd)])
         tr_m = np.mean(tr_stats, axis=0)
         val_res = _run_val(params_actor, blind=False)
+        gru_d, l6_r, l7_r = _gru_and_l67_diag(params_actor)
+        val_res["gru_l2_rel"] = gru_d
+        val_res["l6_rms"] = l6_r
+        val_res["l7_rms"] = l7_r
         dt = time.perf_counter() - t_ep
         print(
             f"[ep {ep}/{args.epochs} ({dt:.1f}s)] "
-            f"TR: kl_s={tr_m[2]:.4f} kl_b={tr_m[3]:.4f} ag={tr_m[4]:.4f} keepAg={tr_m[5]:.4f} flipDis={tr_m[6]:.4f} ent={tr_m[8]:.3f}/{tr_m[9]:.3f} gn={tr_m[1]:.3f} | "
+            f"TR: kl_s={tr_m[2]:.4f} kl_b={tr_m[3]:.4f} ag={tr_m[4]:.4f} keepAg={tr_m[5]:.4f} flipDis={tr_m[6]:.4f} ent={tr_m[8]:.3f}/{tr_m[9]:.3f} lStd={tr_m[10]:.2f} gn={tr_m[1]:.3f} | "
             f"VAL: kl_s={val_res['kl_search']:.4f} kl_b={val_res['kl_base']:.4f} ag={val_res['agree']:.4f} "
-            f"keepAg={val_res['keep_on_agree']:.4f} flipDis={val_res['flip_on_disagree']:.4f} ent={val_res['ent_theta']:.3f}/{val_res['ent_base']:.3f} bss={val_res['obs_raw_v_bss']}",
+            f"keepAg={val_res['keep_on_agree']:.4f} flipDis={val_res['flip_on_disagree']:.4f} hiQ={val_res['flip_hiq_012']:.4f} evCap={val_res['ev_gap_captured']:.4f} ent={val_res['ent_theta']:.3f}/{val_res['ent_base']:.3f} lStd={val_res['logit_std']:.2f} gruD={gru_d:.4f} L67={l6_r:.4f}/{l7_r:.4f}",
             flush=True,
         )
         history.append({"epoch": ep, "train": {

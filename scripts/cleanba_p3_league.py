@@ -62,6 +62,8 @@ from ygoai.rl.jax.belief import belief_loss_fn, extract_belief_targets, load_thr
 from ygoai.rl.jax.hl_gauss import HLGaussTransform
 from ygoai.rl.jax.pbrs import compute_pbrs_rewards, compute_state_potential
 from ygoai.rl.jax.rnad import (
+    compute_centered_cv_trace,
+    compute_centered_q_control_variate,
     compute_rnad_rewards,
     ema_update_actor_params,
     safe_kl_categorical,
@@ -189,6 +191,14 @@ class Args:
     reset_turn_order_out: bool = False
     added_layers_lr_mult: float = 1.0
     added_layers_start_idx: int = 6
+    use_q_head: bool = False
+    vrpo_beta_mode: Literal["off", "shadow", "adaptive", "fixed"] = "off"
+    vrpo_beta_fixed: float = 0.0
+    vrpo_beta_cap: float = 1.0
+    vrpo_beta_ema_tau: float = 0.10
+    vrpo_warmup_updates: int = 50
+    vrpo_q_loss_coef: float = 0.5
+    vrpo_q_lr_mult: float = 5.0
     critic_num_layers: int = 0
     critic_rnn_type: Optional[str] = None
     threat_bank: Literal["v1", "v2", "v3"] = "v1"
@@ -216,6 +226,10 @@ class Args:
     search_aux_zero_rstate: bool = False
     search_aux_target_key: str = "pi_search"
     search_aux_margin_weight: bool = False
+    search_aux_disagree_only: bool = False
+    search_aux_dq_floor: float = -1.0
+    search_aux_dq_scale: float = 0.12
+    search_aux_dq_cap: float = 4.0
     search_aux_unified_opt: bool = False
     search_aux_norm_cap: float = 0.20
     search_aux_max_lambda: float = 0.10
@@ -374,6 +388,7 @@ def create_agent(args: Args, actor: bool = True, eval_mode: bool = False) -> RNN
     m_dict["card_tokens_128"] = bool(args.card_tokens_128)
     m_dict["stop_grad_obs_value"] = bool(args.stop_grad_obs_value)
     m_dict["use_turn_order_head"] = bool(args.use_turn_order_head)
+    m_dict["use_q_head"] = bool(args.use_q_head)
     if args.critic_num_layers > 0:
         m_dict["critic_num_layers"] = int(args.critic_num_layers)
     if args.critic_rnn_type:
@@ -1324,6 +1339,7 @@ def main():
             sample_obs,
             critic.init_rnn_state(1),
             return_raw_value=args.use_raw_value_head,
+            return_q_values=args.use_q_head,
             opp_cond=init_opp_cond,
         )
     )
@@ -1440,6 +1456,25 @@ def main():
             max_consecutive_errors=20,
         )
 
+    vrpo_q_mult = float(args.vrpo_q_lr_mult) if args.use_q_head else 1.0
+    _CRITIC_Q_NAMES = (
+        "CriticQ_ln_a", "CriticQ_ln_s", "CriticQ_ln_h",
+        "CriticQ_sg", "CriticQ_sb", "CriticQ_a", "CriticQ_attn", "CriticQ_out",
+    )
+
+    def _is_critic_q_leaf(tree):
+        def _walk(node, path):
+            if isinstance(node, dict):
+                return {k: _walk(v, path + (str(k),)) for k, v in node.items()}
+            return (len(path) > 0 and path[0] == "critic") and any(seg in _CRITIC_Q_NAMES for seg in path)
+        return _walk(tree, ())
+
+    def _mk_critic_tx(lr):
+        chain_ops = [optax.clip_by_global_norm(args.max_grad_norm), optax.adam(learning_rate=lr, eps=1e-5)]
+        if vrpo_q_mult != 1.0:
+            chain_ops.append(optax.masked(optax.scale(vrpo_q_mult), _is_critic_q_leaf))
+        return optax.apply_if_finite(optax.chain(*chain_ops), max_consecutive_errors=20)
+
     pc_mult = float(args.phase_c_lr_mult)
     ov_mult = float(args.obs_value_lr_mult)
     to_mult = float(args.turn_order_lr_mult)
@@ -1499,7 +1534,7 @@ def main():
 
     param_labels = make_param_labels(init_params, bool(args.freeze_id))
     actor_tx = optax.inject_hyperparams(_mk_actor_tx)(lr=float(args.learning_rate))
-    critic_tx = optax.inject_hyperparams(_mk_train_tx)(lr=float(args.learning_rate))
+    critic_tx = optax.inject_hyperparams(_mk_critic_tx)(lr=float(args.learning_rate))
     tx = optax.multi_transform(
         {"frozen": optax.set_to_zero(), "actor_train": actor_tx, "critic_train": critic_tx},
         param_labels,
@@ -1523,6 +1558,7 @@ def main():
     resumed_plr_seeds: list = []
     resumed_cur_lr = None
     resumed_base_cur_lr = None
+    resumed_vrpo_beta_ema = 0.0
     if args.resume_state and Path(args.resume_state).exists():
         try:
             raw_st = flax.serialization.msgpack_restore(Path(args.resume_state).read_bytes())
@@ -1549,6 +1585,8 @@ def main():
                 resumed_cur_lr = float(raw_st["cur_lr"])
             if "base_cur_lr" in raw_st:
                 resumed_base_cur_lr = float(raw_st["base_cur_lr"])
+            if "vrpo_beta_ema" in raw_st:
+                resumed_vrpo_beta_ema = float(raw_st["vrpo_beta_ema"])
             restored_opt = agent_state.opt_state
             try:
                 restored_opt = flax.serialization.from_state_dict(agent_state.opt_state, raw_st["opt_state"])
@@ -1772,7 +1810,8 @@ def main():
             )
             rets_c = critic.apply(
                 critic_vars, obs, c_rstate0, dones,
-                train=train, return_raw_value=args.use_raw_value_head, opp_cond=opp_cond,
+                train=train, return_raw_value=args.use_raw_value_head,
+                return_q_values=args.use_q_head, opp_cond=opp_cond,
                 rngs={"dropout": kc},
             )
         else:
@@ -1784,14 +1823,19 @@ def main():
             )
             rets_c = critic.apply(
                 critic_vars, obs, c_rstate0, dones,
-                train=train, return_raw_value=args.use_raw_value_head, opp_cond=opp_cond,
+                train=train, return_raw_value=args.use_raw_value_head,
+                return_q_values=args.use_q_head, opp_cond=opp_cond,
             )
         obs_val_raw = None
         obs_raw_val_out = None
+        q_adv_out = None
         if args.use_raw_value_head:
             (r1, r2), new_logits, bel_out, obs_val_raw, obs_raw_val_out = rets_a
             threat_logits, deck_logits = bel_out if bel_out is not None else (None, None)
-            c_rstate, critic_raw, critic_raw_val = rets_c
+            if args.use_q_head:
+                c_rstate, critic_raw, critic_raw_val, q_adv_out = rets_c
+            else:
+                c_rstate, critic_raw, critic_raw_val = rets_c
         else:
             critic_raw_val = None
             if args.use_obs_value:
@@ -1802,10 +1846,13 @@ def main():
             else:
                 (r1, r2), new_logits = rets_a
                 threat_logits, deck_logits = None, None
-            c_rstate, critic_raw = rets_c
+            if args.use_q_head:
+                c_rstate, critic_raw, q_adv_out = rets_c
+            else:
+                c_rstate, critic_raw = rets_c
         return (
             c_rstate, (r1, r2), new_logits, critic_raw,
-            threat_logits, deck_logits, obs_val_raw, obs_raw_val_out, critic_raw_val,
+            threat_logits, deck_logits, obs_val_raw, obs_raw_val_out, critic_raw_val, q_adv_out,
         )
 
     def compute_next_value(critic_vars, next_c_rstate, next_obs, next_main, next_opp_cond=None):
@@ -1827,7 +1874,7 @@ def main():
     def get_advantage_loss(
         params, batch_stats, init_a_rstate, init_c_rstate, obs, dones, next_dones, next_truncs,
         mains, actions, logits, rewards, mask, next_data, info_deck, info_to_play,
-        is_sp, opp_meta, crn_deal_mean, is_plr, reg_logits, mb_drop_key, pbrs_coef, ent_coef,
+        is_sp, opp_meta, crn_deal_mean, is_plr, reg_logits, mb_drop_key, pbrs_coef, ent_coef, vrpo_beta_used,
     ):
         next_obs, next_main, next_is_sp, next_opp_meta = next_data
         num_envs_mb = jax.tree.leaves(next_obs)[0].shape[0]
@@ -1840,7 +1887,7 @@ def main():
         critic_vars = {"params": params["critic"], "batch_stats": batch_stats.get("critic", {})}
         (
             next_c_rstate, _next_a_rstate, new_logits, critic_raw,
-            threat_logits, deck_logits, obs_val_raw, obs_raw_val_out, critic_raw_val,
+            threat_logits, deck_logits, obs_val_raw, obs_raw_val_out, critic_raw_val, q_adv_out,
         ) = apply_fn(
             actor_vars, critic_vars, obs, init_a_rstate, init_c_rstate, dones, mains,
             opp_cond=opp_cond, train=True, drop_key=mb_drop_key,
@@ -1903,6 +1950,67 @@ def main():
 
         mask_f = mask.astype(jnp.float32)
         pg_mask = mask_f * jnp.where(is_sp.reshape((-1,)) | mains, 1.0, 0.0)
+        n_valids_v = jnp.maximum(jnp.sum(mask_f), 1.0)
+        n_valids_pg = jnp.maximum(jnp.sum(pg_mask), 1.0)
+
+        # D-03 VRPO: Privileged Dueling CriticQ head + zero-bias centered control-variate trace A_t^CV.
+        # Strictly zero-leak (Critic-only), exact --opp-greedy zero guard, exact global sufficient statistics.
+        if args.use_q_head and q_adv_out is not None:
+            q_sa_all = jax.lax.stop_gradient(new_values)[:, None] + q_adv_out.astype(jnp.float32)
+            a_mask_flat = (obs["actions_"][:, :, 3] == 0).at[:, 0].set(False)
+            n_legal_flat = jnp.sum((~a_mask_flat).astype(jnp.float32), axis=-1)
+            is_opp_greedy_flat = (
+                (~is_sp.reshape((-1,))) & (~mains)
+                if args.opp_greedy
+                else jnp.zeros_like(mains, dtype=jnp.bool_)
+            )
+            q_taken = jnp.take_along_axis(
+                jnp.where(a_mask_flat, 0.0, q_sa_all),
+                actions[:, None].astype(jnp.int32),
+                axis=-1,
+            )[:, 0]
+            q_td_vec = 0.5 * (q_taken - target_values) ** 2
+            lg_beh_m = jnp.where(a_mask_flat, -1e9, jax.lax.stop_gradient(logits).astype(jnp.float32))
+            mu_beh = jax.nn.softmax(lg_beh_m, axis=-1)
+            mu_beh = jnp.where(a_mask_flat, 0.0, mu_beh)
+            mu_beh = mu_beh / jnp.maximum(jnp.sum(mu_beh, axis=-1, keepdims=True), 1e-12)
+            q_bar_adv = jnp.sum(mu_beh * jnp.where(a_mask_flat, 0.0, q_adv_out.astype(jnp.float32)), axis=-1)
+            soft_m = mask_f * (~is_opp_greedy_flat).astype(jnp.float32)
+            q_center_loss = jnp.sum(jnp.where(soft_m > 0.5, q_bar_adv ** 2, 0.0)) / jnp.maximum(jnp.sum(soft_m), 1.0)
+            q_loss_m = jnp.sum(jnp.where(mask_f > 0.5, q_td_vec, 0.0)) / n_valids_v + 0.05 * q_center_loss
+
+            _, _, c_t = compute_centered_q_control_variate(
+                jax.lax.stop_gradient(reshape_t(q_sa_all)),
+                jax.lax.stop_gradient(reshape_t(logits)),
+                reshape_t(a_mask_flat),
+                reshape_t(actions),
+                reshape_t(is_opp_greedy_flat),
+            )
+            c_t = jnp.where(dones_t, jnp.float32(0.0), c_t)
+            cv_adv_t = compute_centered_cv_trace(
+                c_t, next_dones_t, mains_t, gamma=args.gamma, gae_lambda=args.gae_lambda
+            )
+            cv_adv = jax.lax.stop_gradient(cv_adv_t.reshape((-1,)))
+
+            vrpo_m = pg_mask * (n_legal_flat > 1.5).astype(jnp.float32)
+            x_v = jnp.where(vrpo_m > 0.5, jax.lax.stop_gradient(advantages), 0.0)
+            z_v = jnp.where(vrpo_m > 0.5, cv_adv, 0.0)
+            qc_m = soft_m * (n_legal_flat > 1.5).astype(jnp.float32)
+            c_flat = jax.lax.stop_gradient(c_t.reshape((-1,)))
+            td_adv_flat = jax.lax.stop_gradient(target_values - new_values)
+            qc_c = jnp.where(qc_m > 0.5, c_flat, 0.0)
+            qc_y = jnp.where(qc_m > 0.5, td_adv_flat, 0.0)
+            vrpo_suff = jnp.stack([
+                jnp.sum(x_v), jnp.sum(z_v), jnp.sum(x_v * x_v), jnp.sum(z_v * z_v), jnp.sum(x_v * z_v), jnp.sum(vrpo_m),
+                jnp.sum(qc_c), jnp.sum(qc_y), jnp.sum(qc_c * qc_c), jnp.sum(qc_y * qc_y), jnp.sum(qc_c * qc_y), jnp.sum(qc_m),
+                jax.lax.stop_gradient(q_loss_m) * n_valids_v, n_valids_v,
+            ])
+            if args.vrpo_beta_mode in ("adaptive", "fixed"):
+                advantages = advantages + jnp.asarray(vrpo_beta_used, dtype=jnp.float32) * cv_adv
+        else:
+            q_loss_m = jnp.float32(0.0)
+            vrpo_suff = jnp.zeros((14,), dtype=jnp.float32)
+
         if args.norm_adv:
             advantages = masked_normalize(advantages, pg_mask, eps=1e-8)
         logratio = jnp.log(jnp.maximum(ratios, 1e-12))
@@ -1916,9 +2024,6 @@ def main():
 
         v_loss = hl_gauss.loss(critic_raw, target_values) if args.use_hl_gauss else mse_loss(target_values, new_values)
         ent_loss = entropy_loss(new_logits)
-
-        n_valids_v = jnp.maximum(jnp.sum(mask_f), 1.0)
-        n_valids_pg = jnp.maximum(jnp.sum(pg_mask), 1.0)
 
         pg_loss_m = jnp.sum(jnp.where(pg_mask > 0.5, pg_loss, 0.0)) / n_valids_pg
         ent_loss_m = jnp.sum(jnp.where(pg_mask > 0.5, ent_loss, 0.0)) / n_valids_pg
@@ -1939,6 +2044,7 @@ def main():
             - ent_coef * ent_loss_m
             + vf_scale * v_loss_m
             + (args.mmd_kl_coef * mmd_kl_m if apply_mmd else 0.0)
+            + (float(args.vrpo_q_loss_coef) * q_loss_m if (args.use_q_head and q_adv_out is not None) else 0.0)
         )
         if args.turn_order_prior_kl_coef > 0.0 and ("dyn_" in obs) and (obs["dyn_"].shape[-1] >= 16):
             # Wave 5 Turn-Order Exploration Barrier Cure: non-vanishing forward KL(Unif(2)||pi_2) on dyn[15]==1 only
@@ -2033,6 +2139,7 @@ def main():
             jax.lax.stop_gradient(logit_abs_max),
             jax.lax.stop_gradient(logit_std),
             jax.lax.stop_gradient(lse_sq_m),
+            jax.lax.stop_gradient(vrpo_suff),
         )
         return total_loss, aux
 
@@ -2069,7 +2176,7 @@ def main():
         )
     num_macro_steps = args.num_minibatches // grad_accum_steps
 
-    def single_device_update(agent_state, critic_rstate0, reg_vars, s_storage, s_init_r, s_next, key, pbrs_coef, ent_coef, cur_lr, do_hard_reg_copy, actor_lr_scale):
+    def single_device_update(agent_state, critic_rstate0, reg_vars, s_storage, s_init_r, s_next, key, pbrs_coef, ent_coef, cur_lr, do_hard_reg_copy, actor_lr_scale, vrpo_beta_used):
         storage = jax.tree.map(lambda *x: jnp.hstack(x), *s_storage)
         next_data, init_a_rstate = [jax.tree.map(lambda *x: jnp.concatenate(x), *x) for x in [s_next, s_init_r]]
         num_steps = storage.rewards.shape[0]
@@ -2111,6 +2218,7 @@ def main():
 
         all_stats = []
         new_critic_rstate_carry = critic_rstate0
+        ep0_vrpo_suff = jnp.zeros((14,), dtype=jnp.float32)
         for ep_idx in range(args.update_epochs):
             key, subkey, drop_root = jax.random.split(key, 3)
             mb_drop_keys = jax.random.split(drop_root, args.num_minibatches)
@@ -2132,16 +2240,16 @@ def main():
             if grad_accum_steps == 1:
                 def update_minibatch(st_loop, minibatch):
                     (loss, aux), grads = loss_grad_fn(
-                        st_loop.params, st_loop.batch_stats, *minibatch, pbrs_coef, ent_coef
+                        st_loop.params, st_loop.batch_stats, *minibatch, pbrs_coef, ent_coef, vrpo_beta_used
                     )
                     if n_learners > 1:
                         grads = jax.lax.pmean(grads, axis_name="local_devices")
                     actor_gn = _trainable_grad_norm(grads["actor"], param_labels["actor"], "actor_train")
                     critic_gn = _trainable_grad_norm(grads["critic"], param_labels["critic"], "critic_train")
                     st_loop = st_loop.apply_gradients(grads=grads)
-                    return st_loop, (aux[0], (loss, *aux[1:], jax.lax.stop_gradient(actor_gn), jax.lax.stop_gradient(critic_gn)))
+                    return st_loop, (aux[0], (loss, *aux[1:14], jax.lax.stop_gradient(actor_gn), jax.lax.stop_gradient(critic_gn)), aux[14])
 
-                agent_state, (end_c_mb, ep_s) = jax.lax.scan(update_minibatch, agent_state, scan_inputs)
+                agent_state, (end_c_mb, ep_s, ep_vrpo) = jax.lax.scan(update_minibatch, agent_state, scan_inputs)
             else:
                 macro_inputs = jax.tree.map(
                     lambda x: x.reshape((num_macro_steps, grad_accum_steps) + x.shape[1:]),
@@ -2153,12 +2261,12 @@ def main():
 
                     def _micro_step(grad_acc, minibatch):
                         (loss, aux), grads = loss_grad_fn(
-                            st_loop.params, st_loop.batch_stats, *minibatch, pbrs_coef, ent_coef
+                            st_loop.params, st_loop.batch_stats, *minibatch, pbrs_coef, ent_coef, vrpo_beta_used
                         )
                         grad_acc = jax.tree.map(lambda a, b: a + b, grad_acc, grads)
-                        return grad_acc, (aux[0], (loss, *aux[1:]))
+                        return grad_acc, (aux[0], (loss, *aux[1:14]), aux[14])
 
-                    grad_sum, (end_c_micro, micro_s) = jax.lax.scan(_micro_step, zero_grads, macro_batch)
+                    grad_sum, (end_c_micro, micro_s, micro_vrpo) = jax.lax.scan(_micro_step, zero_grads, macro_batch)
                     grads = jax.tree.map(lambda g: g / jnp.float32(grad_accum_steps), grad_sum)
                     if n_learners > 1:
                         grads = jax.lax.pmean(grads, axis_name="local_devices")
@@ -2174,15 +2282,16 @@ def main():
                         jax.lax.stop_gradient(actor_gn),
                         jax.lax.stop_gradient(critic_gn),
                     )
-                    return st_loop, (end_c_micro, macro_s)
+                    return st_loop, (end_c_micro, macro_s, jnp.sum(micro_vrpo, axis=0))
 
-                agent_state, (end_c_macro, ep_s) = jax.lax.scan(update_macro_step, agent_state, macro_inputs)
+                agent_state, (end_c_macro, ep_s, ep_vrpo) = jax.lax.scan(update_macro_step, agent_state, macro_inputs)
                 end_c_mb = jax.tree.map(
                     lambda x: x.reshape((args.num_minibatches,) + x.shape[2:]),
                     end_c_macro,
                 )
             all_stats.append(ep_s)
             if ep_idx == 0:
+                ep0_vrpo_suff = jnp.sum(ep_vrpo, axis=0)
                 flat_end_c = jax.tree.map(lambda x: x.reshape((-1, *x.shape[2:])), end_c_mb)
                 if perm is not None:
                     inv_perm = jnp.argsort(perm)
@@ -2195,7 +2304,27 @@ def main():
         if n_learners > 1:
             reduced = jax.lax.pmean(reduced, axis_name="local_devices")
             lmax_val = jax.lax.pmax(lmax_val, axis_name="local_devices")
+            ep0_vrpo_suff = jax.lax.psum(ep0_vrpo_suff, axis_name="local_devices")
         reduced = (*reduced[:11], lmax_val, *reduced[12:])
+        # Exact global VRPO sufficient-statistic reduction across full rollout & all learner devices
+        vsx, vsz, vsx2, vsz2, vsxz, vsn = ep0_vrpo_suff[0], ep0_vrpo_suff[1], ep0_vrpo_suff[2], ep0_vrpo_suff[3], ep0_vrpo_suff[4], ep0_vrpo_suff[5]
+        vsn_d = jnp.maximum(vsn, 1.0)
+        vmx, vmz = vsx / vsn_d, vsz / vsn_d
+        v_var_x = jnp.maximum(vsx2 / vsn_d - vmx * vmx, 0.0)
+        v_var_z = jnp.maximum(vsz2 / vsn_d - vmz * vmz, 0.0)
+        v_cov_xz = vsxz / vsn_d - vmx * vmz
+        vrpo_beta_star = jnp.clip(jnp.where(vsn >= 2.0, -v_cov_xz / (v_var_z + 1e-8), 0.0), 0.0, 1.0)
+        v_var_after = jnp.maximum(v_var_x + 2.0 * vrpo_beta_star * v_cov_xz + (vrpo_beta_star ** 2) * v_var_z, 0.0)
+        vrpo_var_red_pct = jnp.where(v_var_x > 1e-8, (1.0 - v_var_after / v_var_x) * 100.0, 0.0)
+        qsc, qsy, qsc2, qsy2, qscy, qsn = ep0_vrpo_suff[6], ep0_vrpo_suff[7], ep0_vrpo_suff[8], ep0_vrpo_suff[9], ep0_vrpo_suff[10], ep0_vrpo_suff[11]
+        qsn_d = jnp.maximum(qsn, 1.0)
+        qmc, qmy = qsc / qsn_d, qsy / qsn_d
+        qvc = jnp.maximum(qsc2 / qsn_d - qmc * qmc, 0.0)
+        qvy = jnp.maximum(qsy2 / qsn_d - qmy * qmy, 0.0)
+        qcov = qscy / qsn_d - qmc * qmy
+        vrpo_q_adv_std = jnp.sqrt(qvc)
+        vrpo_q_corr = jnp.where((qsn >= 2.0) & (qvc > 1e-12) & (qvy > 1e-12), qcov / jnp.sqrt(qvc * qvy), 0.0)
+        vrpo_q_loss_g = ep0_vrpo_suff[12] / jnp.maximum(ep0_vrpo_suff[13], 1.0)
         if use_rnad_or_mmd:
             if args.reg_mode == "rnad_hard":
                 new_reg_p = jax.tree.map(
@@ -2211,14 +2340,14 @@ def main():
             for k in ("actor_train", "critic_train")
             if k in agent_state.opt_state.inner_states
         )
-        return agent_state, new_critic_rstate_carry, reg_vars, (*reduced, nf_cnt), key
+        return agent_state, new_critic_rstate_carry, reg_vars, (*reduced, nf_cnt, vrpo_q_loss_g, vrpo_q_adv_std, vrpo_q_corr, vrpo_beta_star, vrpo_var_red_pct), key
 
     if n_learners > 1:
         learner_update_fn = jax.pmap(
             single_device_update,
             axis_name="local_devices",
             devices=learner_devices,
-            in_axes=(0, 0, 0, 0, 0, 0, 0, None, None, None, None, None),
+            in_axes=(0, 0, 0, 0, 0, 0, 0, None, None, None, None, None, None),
         )
     else:
         learner_update_fn = jax.jit(single_device_update)
@@ -2260,6 +2389,10 @@ def main():
         s_vc = float(max(0.0, args.search_aux_val_coef)) if args.use_obs_value else 0.0
         s_strat_rw = bool(args.search_aux_stratified_reweight)
         s_margin_w = bool(args.search_aux_margin_weight)
+        s_dis_only = bool(args.search_aux_disagree_only)
+        s_dq_floor = float(args.search_aux_dq_floor)
+        s_dq_scale = float(max(0.01, args.search_aux_dq_scale))
+        s_dq_cap = float(max(0.2, args.search_aux_dq_cap))
         s_unified = bool(args.search_aux_unified_opt)
         s_norm_cap = float(max(0.0, args.search_aux_norm_cap))
         s_max_lam = float(max(0.0, args.search_aux_max_lambda))
@@ -2291,7 +2424,7 @@ def main():
             if n_learners > 1:
                 search_opt_state = flax.jax_utils.replicate(search_opt_state, devices=learner_devices)
 
-        def _search_aux_step(agent_state, s_opt_st, s_obs, s_rstate, s_pi, s_val, s_lr, ppo_actor_gn):
+        def _search_aux_step(agent_state, s_opt_st, s_obs, s_rstate, s_pi, s_val, s_dq, s_lr, ppo_actor_gn):
             def _s_loss(params):
                 a_vars = {"params": params["actor"], "batch_stats": agent_state.batch_stats.get("actor", {})}
                 bsz = s_obs["global_"].shape[0]
@@ -2365,8 +2498,17 @@ def main():
                     m_w = 0.25 + 0.75 * jnp.clip(top2_p[:, 0] - top2_p[:, 1], 0.0, 1.0)
                 else:
                     m_w = 1.0
-                w_row = jnp.where(valid_row, jnp.where(agree, 1.0, s_dw) * bal_s * m_w, 0.0)
-                w_den = jnp.maximum(jnp.sum(w_row), 1.0)
+                if s_dq_floor >= 0.0:
+                    dq_f = s_dq.astype(jnp.float32)
+                    dq_w = jnp.where(dq_f >= 0.0, jnp.clip((dq_f - s_dq_floor) / s_dq_scale, 0.0, s_dq_cap), 1.0)
+                else:
+                    dq_w = jnp.ones((bsz,), dtype=jnp.float32)
+                if s_dis_only:
+                    w_row = jnp.where(valid_row & (~agree), dq_w * bal_s * m_w, 0.0)
+                    w_den = jnp.maximum(jnp.sum(valid_row.astype(jnp.float32) * bal_s), 1.0)
+                else:
+                    w_row = jnp.where(valid_row, jnp.where(agree, 1.0, s_dw * dq_w) * bal_s * m_w, 0.0)
+                    w_den = jnp.maximum(jnp.sum(w_row), 1.0)
                 kl_mean = jnp.sum(w_row * kl_vec) / w_den
                 agree_rate = jnp.sum(jnp.where(valid_row, agree.astype(jnp.float32), 0.0)) / jnp.maximum(jnp.sum(valid_row.astype(jnp.float32)), 1.0)
                 s_obj = kl_mean
@@ -2446,7 +2588,7 @@ def main():
             return agent_state.replace(params=new_p), s_opt_st, kl_m, agr_m
 
         if n_learners > 1:
-            search_aux_fn = jax.pmap(_search_aux_step, axis_name="local_devices", devices=learner_devices, in_axes=(0, 0, 0, 0, 0, 0, None, None))
+            search_aux_fn = jax.pmap(_search_aux_step, axis_name="local_devices", devices=learner_devices, in_axes=(0, 0, 0, 0, 0, 0, 0, None, None))
         else:
             search_aux_fn = jax.jit(_search_aux_step)
 
@@ -2561,6 +2703,11 @@ def main():
                             v_s_arr = np.where(ok_z & np.isfinite(v_s_arr), (1.0 - zb) * v_s_arr + zb * z_o_arr, v_s_arr)
                     else:
                         v_s_arr = np.full((len(idx),), np.nan, dtype=np.float32)
+                    if "q_best" in z and "q_second" in z:
+                        dq_a = np.maximum(z["q_best"][idx].astype(np.float32) - z["q_second"][idx].astype(np.float32), 0.0)
+                        dq_a = np.where(np.isfinite(dq_a), dq_a, 0.0).astype(np.float32)
+                    else:
+                        dq_a = np.full((len(idx),), -1.0, dtype=np.float32)
                     chunk = {
                         "cards_": cards_a,
                         "card_ext_": ce_a,
@@ -2572,6 +2719,7 @@ def main():
                         "rstate": rs_a,
                         "pi_search": pi_a,
                         "v_search": v_s_arr,
+                        "dq": dq_a,
                     }
                 # Overwrite by filename (prevents 10-16x duplicate inflation when an active .npz grows in place!)
                 search_shard_chunks[p.name] = chunk
@@ -2658,6 +2806,7 @@ def main():
         m1_dict["card_tokens_128"] = bool(args.card_tokens_128)
         m1_dict["stop_grad_obs_value"] = bool(args.stop_grad_obs_value)
         m1_dict["use_turn_order_head"] = bool(args.use_turn_order_head)
+        m1_dict["use_q_head"] = bool(args.use_q_head)
         if args.critic_num_layers > 0:
             m1_dict["critic_num_layers"] = int(args.critic_num_layers)
         if args.critic_rnn_type:
@@ -2695,6 +2844,8 @@ def main():
             "card_tokens_128": bool(args.card_tokens_128),
             "stop_grad_obs_value": bool(args.stop_grad_obs_value),
             "use_turn_order_head": bool(args.use_turn_order_head),
+            "use_q_head": bool(args.use_q_head),
+            "vrpo_beta_mode": str(args.vrpo_beta_mode),
             "deck_order_critic": bool(args.deck_order_critic),
             "choose_turn_order": bool(args.choose_turn_order),
             "public_event_history": bool(args.public_event_history),
@@ -2812,6 +2963,7 @@ def main():
         snap_cur_lr = float(cur_lr_ref[0])
         snap_base_cur_lr = float(base_cur_lr_ref[0])
         snap_upd_off = int(resumed_learner_step + cur_upd_ref[0])
+        snap_vrpo_beta_ema = float(vrpo_beta_ema_ref[0])
         snap_plr_seeds = np.asarray(plr_state_ref.get("seeds") or [], dtype=np.int64)
         extra_list = list(extra_filenames) if extra_filenames else []
         out_p = ckpt_dir / filename
@@ -2849,6 +3001,7 @@ def main():
                     "base_cur_lr": np.float32(snap_base_cur_lr),
                     "learner_step_offset": np.int64(snap_upd_off),
                     "resume_count": np.int32(resumed_resume_count),
+                    "vrpo_beta_ema": np.float32(snap_vrpo_beta_ema),
                     "plr_seeds": snap_plr_seeds,
                 }
                 _write_atomic_bytes(
@@ -2912,6 +3065,8 @@ def main():
     cur_lr_ref = [cur_lr]
     base_cur_lr_ref = [cur_lr]
     cur_upd_ref = [0]
+    vrpo_beta_ema = float(resumed_vrpo_beta_ema)
+    vrpo_beta_ema_ref = [vrpo_beta_ema]
 
     compiled_learner_fn = None
     hlo_upd_tflops = 0.0
@@ -2984,12 +3139,19 @@ def main():
             )
 
             actor_lr_scale = 0.0 if learner_step <= int(args.actor_freeze_updates) else 1.0
+            eff_upd_vrpo = resumed_learner_step + learner_step
+            if (not args.use_q_head) or args.vrpo_beta_mode in ("off", "shadow") or eff_upd_vrpo <= int(args.vrpo_warmup_updates):
+                vrpo_beta_used = 0.0
+            elif args.vrpo_beta_mode == "fixed":
+                vrpo_beta_used = float(np.clip(args.vrpo_beta_fixed, 0.0, args.vrpo_beta_cap))
+            else:
+                vrpo_beta_used = float(np.clip(vrpo_beta_ema, 0.0, args.vrpo_beta_cap))
             t_tr0 = time.perf_counter()
             upd_args = (
                 agent_state, critic_rstate_carry, reg_actor_vars,
                 s_stor, s_init, s_next, learner_key,
                 np.float32(pbrs_coef_cur), np.float32(ent_coef_cur), np.float32(eff_lr),
-                np.bool_(do_hard_copy), np.float32(actor_lr_scale),
+                np.bool_(do_hard_copy), np.float32(actor_lr_scale), np.float32(vrpo_beta_used),
             )
             if compiled_learner_fn is None:
                 try:
@@ -3045,21 +3207,23 @@ def main():
                     )
                     s_pi_np = search_buf_data["pi_search"][s_idx]
                     s_val_np = search_buf_data["v_search"][s_idx]
+                    s_dq_np = search_buf_data["dq"][s_idx]
                     if n_learners > 1:
                         s_obs_in = jax.tree.map(lambda a: a.reshape((n_learners, int(args.search_aux_batch_size)) + a.shape[1:]), s_obs_np)
                         s_rs_in = s_rs_np.reshape((n_learners, int(args.search_aux_batch_size)) + s_rs_np.shape[1:])
                         s_pi_in = s_pi_np.reshape((n_learners, int(args.search_aux_batch_size)) + s_pi_np.shape[1:])
                         s_val_in = s_val_np.reshape((n_learners, int(args.search_aux_batch_size)))
-                        prepped_search_batches.append((s_obs_in, s_rs_in, s_pi_in, s_val_in))
+                        s_dq_in = s_dq_np.reshape((n_learners, int(args.search_aux_batch_size)))
+                        prepped_search_batches.append((s_obs_in, s_rs_in, s_pi_in, s_val_in, s_dq_in))
                     else:
-                        prepped_search_batches.append((s_obs_np, s_rs_np, s_pi_np, s_val_np))
+                        prepped_search_batches.append((s_obs_np, s_rs_np, s_pi_np, s_val_np, s_dq_np))
             stats[0].block_until_ready()
             if do_search_aux:
                 _ppo_agn = float(stats[14][0].item()) if n_learners > 1 else float(stats[14].item())
                 _s_lr_eff = np.float32(eff_lr) if bool(args.search_aux_unified_opt) else s_lr_cur
-                for (s_obs_in, s_rs_in, s_pi_in, s_val_in) in prepped_search_batches:
+                for (s_obs_in, s_rs_in, s_pi_in, s_val_in, s_dq_in) in prepped_search_batches:
                     agent_state, search_opt_state, s_kl_j, s_ag_j = search_aux_fn(
-                        agent_state, search_opt_state, s_obs_in, s_rs_in, s_pi_in, s_val_in, _s_lr_eff, np.float32(_ppo_agn)
+                        agent_state, search_opt_state, s_obs_in, s_rs_in, s_pi_in, s_val_in, s_dq_in, _s_lr_eff, np.float32(_ppo_agn)
                     )
                     if n_learners > 1:
                         search_aux_last_kl = float(s_kl_j[0].item())
@@ -3142,7 +3306,15 @@ def main():
 
             train_time = time.perf_counter() - t_tr0
             stats_vals = [float(x[0].item()) for x in stats] if n_learners > 1 else [float(x.item()) for x in stats]
-            loss, pg_l, v_l, ent_l, approx_kl, b_l, deck_acc, mmd_kl, ev, ov_l, raw_v_l, logit_abs_max, logit_std, lse_sq_m, actor_gn, critic_gn, nf_cnt = stats_vals
+            (
+                loss, pg_l, v_l, ent_l, approx_kl, b_l, deck_acc, mmd_kl, ev, ov_l, raw_v_l,
+                logit_abs_max, logit_std, lse_sq_m, actor_gn, critic_gn, nf_cnt,
+                vrpo_q_l, vrpo_q_std, vrpo_q_corr, vrpo_b_star, vrpo_vred_pct,
+            ) = stats_vals
+            if args.use_q_head and np.isfinite(vrpo_b_star):
+                _tau_b = float(np.clip(args.vrpo_beta_ema_tau, 0.01, 1.0))
+                vrpo_beta_ema = (1.0 - _tau_b) * vrpo_beta_ema + _tau_b * float(np.clip(vrpo_b_star, 0.0, args.vrpo_beta_cap))
+                vrpo_beta_ema_ref[0] = vrpo_beta_ema
             logit_lse_rms = float(np.sqrt(max(0.0, lse_sq_m)))
             if np.isfinite(mmd_kl):
                 last_mmd_kl = float(mmd_kl)
@@ -3309,6 +3481,12 @@ def main():
                     "pool_size": len(league.opponents) if league else 1,
                     "search_aux_kl": round(search_aux_last_kl, 5) if search_aux_fn is not None else 0.0,
                     "search_aux_agree": round(search_aux_last_agree, 4) if search_aux_fn is not None else 0.0,
+                    "vrpo_q_loss": round(vrpo_q_l, 5) if args.use_q_head else 0.0,
+                    "vrpo_q_adv_std": round(vrpo_q_std, 5) if args.use_q_head else 0.0,
+                    "vrpo_q_corr": round(vrpo_q_corr, 4) if args.use_q_head else 0.0,
+                    "vrpo_beta_star": round(vrpo_b_star, 4) if args.use_q_head else 0.0,
+                    "vrpo_var_red_pct": round(vrpo_vred_pct, 2) if args.use_q_head else 0.0,
+                    "vrpo_beta_used": round(vrpo_beta_used, 4) if args.use_q_head else 0.0,
                 }
                 with open(jsonl_path, "a", encoding="utf-8") as jf:
                     jf.write(json.dumps(rec) + "\n")
@@ -3316,10 +3494,11 @@ def main():
                     league.save_state(str(league_json_path), deck_weight_mode=args.deck_weight_mode, deck_weight_uniform_mix=args.deck_weight_uniform_mix)
                 ov_str = f" ov={ov_l:.3f}" if args.use_obs_value else ""
                 sa_str = f" sKL={search_aux_last_kl:.3f} sAg={search_aux_last_agree:.2f}" if (search_aux_fn is not None and search_buf_data is not None) else ""
+                vq_str = f" qL={vrpo_q_l:.3f} qStd={vrpo_q_std:.3f} qR={vrpo_q_corr:+.3f} b*={vrpo_b_star:.2f} vR={vrpo_vred_pct:.1f}% bU={vrpo_beta_used:.2f}" if args.use_q_head else ""
                 print(
                     f"{now_str} upd={learner_step}/{args.num_updates} step={global_step} SPS={sps} "
                     f"t_tr={train_time:.2f}s t_da={data_time:.2f}s inf={rec['inf_time']:.2f}s env={rec['env_time']:.2f}s | pg={pg_l:.4f} vf={v_l:.4f} "
-                    f"ent={ent_l:.3f} kl={approx_kl:.4f} lMax={logit_abs_max:.1f} lStd={logit_std:.2f} lRms={logit_lse_rms:.2f} gnA={actor_gn:.2f} gnC={critic_gn:.2f} lr={eff_lr:.2e} mmd={mmd_kl:.4f} bel={b_l:.3f}{ov_str}{sa_str} d_acc={deck_acc:.3f} ev={ev:.3f} "
+                    f"ent={ent_l:.3f} kl={approx_kl:.4f} lMax={logit_abs_max:.1f} lStd={logit_std:.2f} lRms={logit_lse_rms:.2f} gnA={actor_gn:.2f} gnC={critic_gn:.2f} lr={eff_lr:.2e} mmd={mmd_kl:.4f} bel={b_l:.3f}{ov_str}{sa_str}{vq_str} d_acc={deck_acc:.3f} ev={ev:.3f} "
                     f"lg_wr={rec['avg_lg_wr']:.3f} dr={rec['avg_draw_rate']:.3f} tr={rec['avg_trunc_rate']:.4f} lua_e={rec['lua_errors']} elo={rec['main_elo']:.1f}",
                     flush=True,
                 )
