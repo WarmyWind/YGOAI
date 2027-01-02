@@ -1,0 +1,100 @@
+{
+  "stem": "s4_d512_r9_soupa_190k_12m_3090_ws16",
+  "solitaire_prio10": {
+    "n": 80,
+    "mean_ed": 2.9375,
+    "wr": 0.675
+  },
+  "live_nomc_prio10": {
+    "n": 61,
+    "mean_ed": 1.901639344262295,
+    "wr": 0.5081967213114754
+  },
+  "live_undermc_prio10": {
+    "n": 19,
+    "mean_ed": 1.5789473684210527,
+    "wr": 0.5789473684210527
+  },
+  "live_nomc_other10": {
+    "n": 63,
+    "mean_ed": 1.5714285714285714,
+    "wr": 0.49206349206349204
+  },
+  "live_undermc_all20": {
+    "n": 36,
+    "mean_ed": 1.4166666666666667,
+    "wr": 0.6666666666666666
+  },
+  "per_deck_prio10": {
+    "Maliss": {
+      "sol_ed": 3.375,
+      "sol_wr": 0.625,
+      "live_ed": 3.25,
+      "live_wr": 0.625,
+      "mc_hits": 0
+    },
+    "Yummy": {
+      "sol_ed": 6.625,
+      "sol_wr": 0.5,
+      "live_ed": 2.75,
+      "live_wr": 0.375,
+      "mc_hits": 5
+    },
+    "Lunalight": {
+      "sol_ed": 3.75,
+      "sol_wr": 0.625,
+      "live_ed": 1.25,
+      "live_wr": 0.25,
+      "mc_hits": 5
+    },
+    "Unchained": {
+      "sol_ed": 2.625,
+      "sol_wr": 0.875,
+      "live_ed": 1.25,
+      "live_wr": 0.5,
+      "mc_hits": 1
+    },
+    "Rikka": {
+      "sol_ed": 3.5,
+      "sol_wr": 0.625,
+      "live_ed": 1.875,
+      "live_wr": 0.75,
+      "mc_hits": 2
+    },
+    "Branded": {
+      "sol_ed": 2.375,
+      "sol_wr": 0.875,
+      "live_ed": 2.0,
+      "live_wr": 0.625,
+      "mc_hits": 0
+    },
+    "Dracotail": {
+      "sol_ed": 1.625,
+      "sol_wr": 0.75,
+      "live_ed": 1.5,
+      "live_wr": 0.25,
+      "mc_hits": 1
+    },
+    "Artmage": {
+      "sol_ed": 0.25,
+      "sol_wr": 0.875,
+      "live_ed": 0.75,
+      "live_wr": 0.875,
+      "mc_hits": 1
+    },
+    "ElfnoteKewlTune": {
+      "sol_ed": 3.625,
+      "sol_wr": 0.75,
+      "live_ed": 2.5,
+      "live_wr": 0.625,
+      "mc_hits": 3
+    },
+    "SkyStriker": {
+      "sol_ed": 1.625,
+      "sol_wr": 0.25,
+      "live_ed": 1.125,
+      "live_wr": 0.375,
+      "mc_hits": 1
+    }
+  }
+}

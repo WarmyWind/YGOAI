@@ -333,6 +333,22 @@ def check_vrpo_and_plasticity_invariants() -> None:
     assert '"--opp-ckpt"' in p3e
 
 
+def check_jax011_multidevice_invariants() -> None:
+    """Lock JAX 0.8..0.11+ multi-device compatibility (zero removed legacy pmap helpers)."""
+    cl = (REPO / "scripts/cleanba_p3_league.py").read_text(encoding="utf-8")
+    assert "def _device_put_sharded_compat(" in cl
+    assert "def _replicate_compat(" in cl
+    assert "def _unreplicate_compat(" in cl
+    assert "def _first_scalar(" in cl
+    assert "jax.make_array_from_single_device_arrays(" in cl
+    # Ensure zero calls to removed JAX 0.8..0.11 APIs outside docstrings
+    code_lines = [ln for ln in cl.splitlines() if not ln.strip().startswith(("#", '"""'))]
+    code_txt = "\n".join(code_lines)
+    assert "jax.device_put_sharded(" not in code_txt, "Removed in JAX 0.8..0.11!"
+    assert "jax.device_put_replicated(" not in code_txt, "Removed in JAX 0.8..0.11!"
+    assert "flax.jax_utils." not in code_txt, "flax.jax_utils calls removed jax.device_put_replicated in JAX 0.9..0.11!"
+
+
 if __name__ == "__main__":
     check_lf_and_compile()
     check_cleanba_and_worker()
@@ -341,5 +357,6 @@ if __name__ == "__main__":
     check_lazy_opp_hbm_ordering()
     check_tier0_codex_invariants()
     check_vrpo_and_plasticity_invariants()
+    check_jax011_multidevice_invariants()
     print("ALL_W15_REDTEAM_INVARIANT_CHECKS_PASS")
 

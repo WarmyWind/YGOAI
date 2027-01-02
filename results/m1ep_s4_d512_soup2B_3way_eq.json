@@ -1,0 +1,32 @@
+{
+  "stem": "s4_d512_soup2B_3way_eq_ws16",
+  "argmax": {
+    "decode": "argmax",
+    "n_games": 40,
+    "tot_steps": 8276,
+    "mean_steps": 206.9,
+    "draws": 0,
+    "truncs": 0,
+    "m1_bp_ep_both_legal": 703,
+    "chose_ep": 1,
+    "chose_bp": 123,
+    "chose_other": 579,
+    "m1_to_ep_rate": 0.00142,
+    "m1_to_bp_rate": 0.17496
+  },
+  "sample": {
+    "decode": "sample",
+    "n_games": 40,
+    "tot_steps": 7754,
+    "mean_steps": 193.8,
+    "draws": 0,
+    "truncs": 0,
+    "m1_bp_ep_both_legal": 696,
+    "chose_ep": 3,
+    "chose_bp": 119,
+    "chose_other": 574,
+    "m1_to_ep_rate": 0.00431,
+    "m1_to_bp_rate": 0.17098
+  },
+  "elapsed_s": 144.2
+}

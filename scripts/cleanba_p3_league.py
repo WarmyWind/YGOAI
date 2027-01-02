@@ -45,6 +45,59 @@ import tyro
 import ygoenv
 from rich.pretty import pprint
 
+_DEV_SHARDING_CACHE: dict = {}
+
+
+def _get_dev_sharding(devices):
+    key = tuple(devices)
+    sh = _DEV_SHARDING_CACHE.get(key)
+    if sh is None:
+        mesh = jax.sharding.Mesh(np.array(devices), ("_dev",))
+        sh = jax.sharding.NamedSharding(mesh, jax.sharding.PartitionSpec("_dev"))
+        _DEV_SHARDING_CACHE[key] = sh
+    return sh
+
+
+def _device_put_sharded_compat(shards, devices):
+    """JAX 0.4..0.11+ drop-in replacement for removed jax.device_put_sharded."""
+    sharding = _get_dev_sharding(devices)
+    arrs = [jax.device_put(jnp.expand_dims(jnp.asarray(x), 0), d) for x, d in zip(shards, devices)]
+    global_shape = (len(devices),) + tuple(arrs[0].shape[1:])
+    return jax.make_array_from_single_device_arrays(global_shape, sharding, arrs)
+
+
+def _replicate_compat(tree, devices):
+    """JAX 0.4..0.11+ drop-in replacement for flax.jax_utils.replicate (no jax.device_put_replicated)."""
+    sharding = _get_dev_sharding(devices)
+
+    def _rep_leaf(x):
+        x_arr = jnp.asarray(x)
+        x_exp = jnp.expand_dims(x_arr, 0)
+        arrs = [jax.device_put(x_exp, d) for d in devices]
+        return jax.make_array_from_single_device_arrays((len(devices),) + tuple(x_arr.shape), sharding, arrs)
+
+    return jax.tree.map(_rep_leaf, tree)
+
+
+def _unreplicate_compat(tree):
+    """JAX 0.4..0.11+ drop-in replacement for flax.jax_utils.unreplicate (avoids Shardy x[0] hazards)."""
+    def _first_shard(x):
+        shs = getattr(x, "addressable_shards", None)
+        if shs:
+            d = shs[0].data
+            return d[0] if d.ndim == x.ndim else d
+        return x[0]
+
+    return jax.tree.map(_first_shard, tree)
+
+
+def _first_scalar(x) -> float:
+    """Safely extract scalar float from either 1-device scalar or multi-device pmap output."""
+    shs = getattr(x, "addressable_shards", None)
+    if shs:
+        return float(np.asarray(shs[0].data).reshape(-1)[0])
+    return float(np.asarray(x).reshape(-1)[0])
+
 from ygoai.rl.env import EnvPreprocess, RecordEpisodeStatistics
 from ygoai.rl.jax import (
     clipped_surrogate_pg_loss,
@@ -1199,8 +1252,15 @@ def main():
     args.local_batch_size = int(args.local_num_envs * args.num_steps * total_actor_threads)
     args.local_minibatch_size = int(args.local_batch_size // args.num_minibatches)
 
-    from jax.experimental.compilation_cache import compilation_cache as cc
-    cc.set_cache_dir(os.path.expanduser("~/.cache/jax"))
+    _cache_dir = os.path.expanduser("~/.cache/jax")
+    try:
+        jax.config.update("jax_compilation_cache_dir", _cache_dir)
+    except Exception:
+        try:
+            from jax.experimental.compilation_cache import compilation_cache as cc
+            cc.set_cache_dir(_cache_dir)
+        except Exception:
+            pass
 
     args.num_envs = args.local_num_envs * total_actor_threads
     args.batch_size = args.local_batch_size
@@ -1245,7 +1305,7 @@ def main():
     key = jax.random.PRNGKey(args.real_seed)
     if n_learners > 1:
         key, *l_keys = jax.random.split(key, n_learners + 1)
-        learner_key = jax.device_put_sharded(l_keys, learner_devices)
+        learner_key = _device_put_sharded_compat(l_keys, learner_devices)
     else:
         key, learner_key = jax.random.split(key, 2)
         learner_key = jax.device_put(learner_key, learner_device)
@@ -1607,7 +1667,7 @@ def main():
             key = jax.random.PRNGKey(args.real_seed)
             if n_learners > 1:
                 key, *l_keys = jax.random.split(key, n_learners + 1)
-                learner_key = jax.device_put_sharded(l_keys, learner_devices)
+                learner_key = _device_put_sharded_compat(l_keys, learner_devices)
             else:
                 key, learner_key = jax.random.split(key, 2)
                 learner_key = jax.device_put(learner_key, learner_device)
@@ -1697,9 +1757,9 @@ def main():
         print(f"[league] Seeded {len(league.opponents)} opponents: {list(league.opponents.keys())}", flush=True)
 
     if n_learners > 1:
-        agent_state = flax.jax_utils.replicate(agent_state, devices=learner_devices)
-        reg_actor_vars = flax.jax_utils.replicate(reg_actor_vars, devices=learner_devices)
-        critic_rstate_carry = flax.jax_utils.replicate(critic_rstate_carry, devices=learner_devices)
+        agent_state = _replicate_compat(agent_state, learner_devices)
+        reg_actor_vars = _replicate_compat(reg_actor_vars, learner_devices)
+        critic_rstate_carry = _replicate_compat(critic_rstate_carry, learner_devices)
 
     def _extract_dev_shard(arr, target_dev):
         for sh in getattr(arr, "addressable_shards", ()):
@@ -1722,7 +1782,7 @@ def main():
         return out if src_dev == t_dev else jax.device_put(out, t_dev)
 
     def unreplicate_if_needed(tree):
-        return flax.jax_utils.unreplicate(tree) if n_learners > 1 else tree
+        return _unreplicate_compat(tree) if n_learners > 1 else tree
 
     seen_pool_mtimes: dict = {}
     seen_pool_hashes: dict = {}
@@ -2415,14 +2475,14 @@ def main():
             search_tx = None
             search_opt_state = jax.device_put(jnp.zeros((), dtype=jnp.float32), learner_device)
             if n_learners > 1:
-                search_opt_state = flax.jax_utils.replicate(search_opt_state, devices=learner_devices)
+                search_opt_state = _replicate_compat(search_opt_state, learner_devices)
             print(f"[search-aux] Unified single-Actor-Adam enabled (norm_cap={s_norm_cap}, max_lambda={s_max_lam}; 0 separate opt_state HBM).", flush=True)
         else:
             search_policy_tx = optax.inject_hyperparams(_mk_search_tx)(lr=float(args.learning_rate) * float(args.search_aux_coef))
             search_tx = optax.multi_transform({"policy": search_policy_tx, "frozen": optax.set_to_zero()}, search_param_labels)
             search_opt_state = jax.device_put(search_tx.init(init_params), learner_device)
             if n_learners > 1:
-                search_opt_state = flax.jax_utils.replicate(search_opt_state, devices=learner_devices)
+                search_opt_state = _replicate_compat(search_opt_state, learner_devices)
 
         def _search_aux_step(agent_state, s_opt_st, s_obs, s_rstate, s_pi, s_val, s_dq, s_lr, ppo_actor_gn):
             def _s_loss(params):
@@ -3097,9 +3157,9 @@ def main():
                         st_devs.append(st_t)
                         ir_devs.append(ir_t)
                         nd_devs.append(nd_t)
-                    s_stor.append(jax.tree.map(lambda *xs: jax.device_put_sharded(list(xs), learner_devices), *st_devs))
-                    s_init.append(jax.tree.map(lambda *xs: jax.device_put_sharded(list(xs), learner_devices), *ir_devs))
-                    s_next.append(jax.tree.map(lambda *xs: jax.device_put_sharded(list(xs), learner_devices), *nd_devs))
+                    s_stor.append(jax.tree.map(lambda *xs: _device_put_sharded_compat(list(xs), learner_devices), *st_devs))
+                    s_init.append(jax.tree.map(lambda *xs: _device_put_sharded_compat(list(xs), learner_devices), *ir_devs))
+                    s_next.append(jax.tree.map(lambda *xs: _device_put_sharded_compat(list(xs), learner_devices), *nd_devs))
             global_step = resumed_global_step + run_global_step
             cur_global_step_ref[0] = global_step
             data_time = time.perf_counter() - t_d0
@@ -3209,28 +3269,25 @@ def main():
                     s_val_np = search_buf_data["v_search"][s_idx]
                     s_dq_np = search_buf_data["dq"][s_idx]
                     if n_learners > 1:
-                        s_obs_in = jax.tree.map(lambda a: a.reshape((n_learners, int(args.search_aux_batch_size)) + a.shape[1:]), s_obs_np)
-                        s_rs_in = s_rs_np.reshape((n_learners, int(args.search_aux_batch_size)) + s_rs_np.shape[1:])
-                        s_pi_in = s_pi_np.reshape((n_learners, int(args.search_aux_batch_size)) + s_pi_np.shape[1:])
-                        s_val_in = s_val_np.reshape((n_learners, int(args.search_aux_batch_size)))
-                        s_dq_in = s_dq_np.reshape((n_learners, int(args.search_aux_batch_size)))
+                        _sa_sh = _get_dev_sharding(learner_devices)
+                        s_obs_in = jax.tree.map(lambda a: jax.device_put(a.reshape((n_learners, int(args.search_aux_batch_size)) + a.shape[1:]), _sa_sh), s_obs_np)
+                        s_rs_in = jax.device_put(s_rs_np.reshape((n_learners, int(args.search_aux_batch_size)) + s_rs_np.shape[1:]), _sa_sh)
+                        s_pi_in = jax.device_put(s_pi_np.reshape((n_learners, int(args.search_aux_batch_size)) + s_pi_np.shape[1:]), _sa_sh)
+                        s_val_in = jax.device_put(s_val_np.reshape((n_learners, int(args.search_aux_batch_size))), _sa_sh)
+                        s_dq_in = jax.device_put(s_dq_np.reshape((n_learners, int(args.search_aux_batch_size))), _sa_sh)
                         prepped_search_batches.append((s_obs_in, s_rs_in, s_pi_in, s_val_in, s_dq_in))
                     else:
                         prepped_search_batches.append((s_obs_np, s_rs_np, s_pi_np, s_val_np, s_dq_np))
             stats[0].block_until_ready()
             if do_search_aux:
-                _ppo_agn = float(stats[14][0].item()) if n_learners > 1 else float(stats[14].item())
+                _ppo_agn = _first_scalar(stats[14])
                 _s_lr_eff = np.float32(eff_lr) if bool(args.search_aux_unified_opt) else s_lr_cur
                 for (s_obs_in, s_rs_in, s_pi_in, s_val_in, s_dq_in) in prepped_search_batches:
                     agent_state, search_opt_state, s_kl_j, s_ag_j = search_aux_fn(
                         agent_state, search_opt_state, s_obs_in, s_rs_in, s_pi_in, s_val_in, s_dq_in, _s_lr_eff, np.float32(_ppo_agn)
                     )
-                    if n_learners > 1:
-                        search_aux_last_kl = float(s_kl_j[0].item())
-                        search_aux_last_agree = float(s_ag_j[0].item())
-                    else:
-                        search_aux_last_kl = float(s_kl_j.item())
-                        search_aux_last_agree = float(s_ag_j.item())
+                    search_aux_last_kl = _first_scalar(s_kl_j)
+                    search_aux_last_agree = _first_scalar(s_ag_j)
                     search_aux_ema_agree = (
                         search_aux_last_agree
                         if search_aux_ema_agree <= 0.0
@@ -3305,7 +3362,7 @@ def main():
                             q_p.put(dev_vars)
 
             train_time = time.perf_counter() - t_tr0
-            stats_vals = [float(x[0].item()) for x in stats] if n_learners > 1 else [float(x.item()) for x in stats]
+            stats_vals = [_first_scalar(x) for x in stats]
             (
                 loss, pg_l, v_l, ent_l, approx_kl, b_l, deck_acc, mmd_kl, ev, ov_l, raw_v_l,
                 logit_abs_max, logit_std, lse_sq_m, actor_gn, critic_gn, nf_cnt,
@@ -3406,8 +3463,8 @@ def main():
                     agent_state = jax.device_put(fresh_state, learner_device)
                     reg_actor_vars = jax.device_put({"params": jax.tree.map(jnp.copy, new_a_p), "batch_stats": {}}, learner_device)
                     if n_learners > 1:
-                        agent_state = flax.jax_utils.replicate(agent_state, devices=learner_devices)
-                        reg_actor_vars = flax.jax_utils.replicate(reg_actor_vars, devices=learner_devices)
+                        agent_state = _replicate_compat(agent_state, learner_devices)
+                        reg_actor_vars = _replicate_compat(reg_actor_vars, learner_devices)
                     for o in league.opponents.values():
                         if not args.pool_focus_prefix or o.name.startswith(args.pool_focus_prefix):
                             o.ema_wr = 0.5

@@ -1,0 +1,947 @@
+{
+  "main_ckpt": "s4_d512_soup2B_3way_eq_ws16.flax_model",
+  "main_meta": "s4_d512_soup2B_3way_eq_ws16_meta.json",
+  "opp_meta": "auto_or_main",
+  "decks": [
+    "Artmage",
+    "Blitzclique",
+    "Branded",
+    "BrandedChaosRitual",
+    "ChaosRitual",
+    "ClownCrew",
+    "DarkMagician",
+    "DarkMagicianChaosRitual",
+    "Dracotail",
+    "Elfnote",
+    "ElfnoteKewlTune",
+    "Invoked",
+    "Lunalight",
+    "Maliss",
+    "Rikka",
+    "SacredBeast",
+    "SkyStriker",
+    "Unchained",
+    "Witchcrafter",
+    "Yummy"
+  ],
+  "num_decks": 20,
+  "decode_mode": "argmax",
+  "matchups": {
+    "s4_d512_soup2B_3way_eq_ws16_vs_s4_d512_8l_w14_phaseC_ws16_cross_CRN": {
+      "episodes": 400,
+      "wins": 203,
+      "losses": 197,
+      "draws": 0,
+      "win_rate": 0.5075,
+      "decisive_win_rate": 0.5075,
+      "draw_rate": 0.0,
+      "wilson_ci_95": [
+        0.4587,
+        0.5562
+      ],
+      "low_sample_warning": false,
+      "avg_len": 195.3,
+      "paired": true,
+      "mirror": false,
+      "decode_mode": "argmax",
+      "seat0_win_rate": 0.535,
+      "seat1_win_rate": 0.48,
+      "going_first_wr": 0.535,
+      "going_second_wr": 0.48,
+      "coin_winner_wr": 0.535,
+      "going_first_wr_when_chose_1st": 0.535,
+      "going_first_wr_when_chose_2nd": null,
+      "coin_winner_choose_first_rate": 1.0,
+      "seed_base": 201000,
+      "seed_stride": 100,
+      "m1_swept": 19,
+      "m2_swept": 16,
+      "splits": 165,
+      "decisive_pairs": 35,
+      "decisive_pair_ratio": 0.175,
+      "decisive_pair_win_rate": 0.5429,
+      "paired_bootstrap_ci_95": [
+        0.4799,
+        0.535
+      ],
+      "mcnemar_p": 0.735879,
+      "step_guard_timeouts": 0,
+      "per_deck": {
+        "Artmage": {
+          "episodes": 22,
+          "wins": 14,
+          "losses": 8,
+          "draws": 0,
+          "win_rate": 0.6364,
+          "decisive_win_rate": 0.6364,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.4295,
+            0.8027
+          ],
+          "low_sample_warning": true,
+          "avg_len": 206.0,
+          "seat0_win_rate": 0.8,
+          "seat1_win_rate": 0.5
+        },
+        "Blitzclique": {
+          "episodes": 18,
+          "wins": 14,
+          "losses": 4,
+          "draws": 0,
+          "win_rate": 0.7778,
+          "decisive_win_rate": 0.7778,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.5479,
+            0.91
+          ],
+          "low_sample_warning": true,
+          "avg_len": 187.0,
+          "seat0_win_rate": 0.9,
+          "seat1_win_rate": 0.625
+        },
+        "Branded": {
+          "episodes": 18,
+          "wins": 4,
+          "losses": 14,
+          "draws": 0,
+          "win_rate": 0.2222,
+          "decisive_win_rate": 0.2222,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.09,
+            0.4521
+          ],
+          "low_sample_warning": true,
+          "avg_len": 231.1,
+          "seat0_win_rate": 0.3,
+          "seat1_win_rate": 0.125
+        },
+        "BrandedChaosRitual": {
+          "episodes": 16,
+          "wins": 9,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.5625,
+          "decisive_win_rate": 0.5625,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3318,
+            0.769
+          ],
+          "low_sample_warning": true,
+          "avg_len": 152.2,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.6667
+        },
+        "ChaosRitual": {
+          "episodes": 20,
+          "wins": 13,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.65,
+          "decisive_win_rate": 0.65,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.4329,
+            0.8188
+          ],
+          "low_sample_warning": true,
+          "avg_len": 216.4,
+          "seat0_win_rate": 0.7,
+          "seat1_win_rate": 0.6
+        },
+        "ClownCrew": {
+          "episodes": 19,
+          "wins": 5,
+          "losses": 14,
+          "draws": 0,
+          "win_rate": 0.2632,
+          "decisive_win_rate": 0.2632,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1181,
+            0.4879
+          ],
+          "low_sample_warning": true,
+          "avg_len": 215.2,
+          "seat0_win_rate": 0.3,
+          "seat1_win_rate": 0.2222
+        },
+        "DarkMagician": {
+          "episodes": 22,
+          "wins": 12,
+          "losses": 10,
+          "draws": 0,
+          "win_rate": 0.5455,
+          "decisive_win_rate": 0.5455,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3466,
+            0.7308
+          ],
+          "low_sample_warning": true,
+          "avg_len": 176.5,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.5833
+        },
+        "DarkMagicianChaosRitual": {
+          "episodes": 27,
+          "wins": 13,
+          "losses": 14,
+          "draws": 0,
+          "win_rate": 0.4815,
+          "decisive_win_rate": 0.4815,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3074,
+            0.6601
+          ],
+          "low_sample_warning": true,
+          "avg_len": 200.3,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.4706
+        },
+        "Dracotail": {
+          "episodes": 19,
+          "wins": 11,
+          "losses": 8,
+          "draws": 0,
+          "win_rate": 0.5789,
+          "decisive_win_rate": 0.5789,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3628,
+            0.7686
+          ],
+          "low_sample_warning": true,
+          "avg_len": 217.3,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.6667
+        },
+        "Elfnote": {
+          "episodes": 21,
+          "wins": 8,
+          "losses": 13,
+          "draws": 0,
+          "win_rate": 0.381,
+          "decisive_win_rate": 0.381,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2075,
+            0.5912
+          ],
+          "low_sample_warning": true,
+          "avg_len": 206.5,
+          "seat0_win_rate": 0.4,
+          "seat1_win_rate": 0.3636
+        },
+        "ElfnoteKewlTune": {
+          "episodes": 19,
+          "wins": 8,
+          "losses": 11,
+          "draws": 0,
+          "win_rate": 0.4211,
+          "decisive_win_rate": 0.4211,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2314,
+            0.6372
+          ],
+          "low_sample_warning": true,
+          "avg_len": 167.3,
+          "seat0_win_rate": 0.3,
+          "seat1_win_rate": 0.5556
+        },
+        "Invoked": {
+          "episodes": 21,
+          "wins": 13,
+          "losses": 8,
+          "draws": 0,
+          "win_rate": 0.619,
+          "decisive_win_rate": 0.619,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.4088,
+            0.7925
+          ],
+          "low_sample_warning": true,
+          "avg_len": 166.7,
+          "seat0_win_rate": 0.6,
+          "seat1_win_rate": 0.6364
+        },
+        "Lunalight": {
+          "episodes": 20,
+          "wins": 7,
+          "losses": 13,
+          "draws": 0,
+          "win_rate": 0.35,
+          "decisive_win_rate": 0.35,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1812,
+            0.5671
+          ],
+          "low_sample_warning": true,
+          "avg_len": 178.9,
+          "seat0_win_rate": 0.3,
+          "seat1_win_rate": 0.4
+        },
+        "Maliss": {
+          "episodes": 18,
+          "wins": 7,
+          "losses": 11,
+          "draws": 0,
+          "win_rate": 0.3889,
+          "decisive_win_rate": 0.3889,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2031,
+            0.6138
+          ],
+          "low_sample_warning": true,
+          "avg_len": 182.8,
+          "seat0_win_rate": 0.3,
+          "seat1_win_rate": 0.5
+        },
+        "Rikka": {
+          "episodes": 16,
+          "wins": 11,
+          "losses": 5,
+          "draws": 0,
+          "win_rate": 0.6875,
+          "decisive_win_rate": 0.6875,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.444,
+            0.8584
+          ],
+          "low_sample_warning": true,
+          "avg_len": 187.2,
+          "seat0_win_rate": 0.7,
+          "seat1_win_rate": 0.6667
+        },
+        "SacredBeast": {
+          "episodes": 17,
+          "wins": 11,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.6471,
+          "decisive_win_rate": 0.6471,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.413,
+            0.8269
+          ],
+          "low_sample_warning": true,
+          "avg_len": 188.2,
+          "seat0_win_rate": 0.7,
+          "seat1_win_rate": 0.5714
+        },
+        "SkyStriker": {
+          "episodes": 17,
+          "wins": 10,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.5882,
+          "decisive_win_rate": 0.5882,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3601,
+            0.7839
+          ],
+          "low_sample_warning": true,
+          "avg_len": 302.1,
+          "seat0_win_rate": 0.6,
+          "seat1_win_rate": 0.5714
+        },
+        "Unchained": {
+          "episodes": 24,
+          "wins": 9,
+          "losses": 15,
+          "draws": 0,
+          "win_rate": 0.375,
+          "decisive_win_rate": 0.375,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2116,
+            0.5729
+          ],
+          "low_sample_warning": true,
+          "avg_len": 156.5,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.2857
+        },
+        "Witchcrafter": {
+          "episodes": 22,
+          "wins": 12,
+          "losses": 10,
+          "draws": 0,
+          "win_rate": 0.5455,
+          "decisive_win_rate": 0.5455,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3466,
+            0.7308
+          ],
+          "low_sample_warning": true,
+          "avg_len": 205.3,
+          "seat0_win_rate": 0.8,
+          "seat1_win_rate": 0.3333
+        },
+        "Yummy": {
+          "episodes": 24,
+          "wins": 12,
+          "losses": 12,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3143,
+            0.6857
+          ],
+          "low_sample_warning": true,
+          "avg_len": 180.1,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.5
+        }
+      },
+      "elapsed_s": 240.17
+    },
+    "s4_d512_soup2B_3way_eq_ws16_vs_s4_d512_8l_w14_phaseC_ws16_mirror_CRN": {
+      "episodes": 240,
+      "wins": 121,
+      "losses": 117,
+      "draws": 2,
+      "win_rate": 0.5083,
+      "decisive_win_rate": 0.5042,
+      "draw_rate": 0.0083,
+      "wilson_ci_95": [
+        0.4455,
+        0.571
+      ],
+      "low_sample_warning": false,
+      "avg_len": 220.2,
+      "paired": true,
+      "mirror": true,
+      "decode_mode": "argmax",
+      "seat0_win_rate": 0.5875,
+      "seat1_win_rate": 0.4292,
+      "going_first_wr": 0.5875,
+      "going_second_wr": 0.4292,
+      "coin_winner_wr": 0.5875,
+      "going_first_wr_when_chose_1st": 0.5875,
+      "going_first_wr_when_chose_2nd": null,
+      "coin_winner_choose_first_rate": 1.0,
+      "seed_base": 221000,
+      "seed_stride": 100,
+      "m1_swept": 14,
+      "m2_swept": 12,
+      "splits": 94,
+      "decisive_pairs": 26,
+      "decisive_pair_ratio": 0.2167,
+      "decisive_pair_win_rate": 0.5385,
+      "paired_bootstrap_ci_95": [
+        0.4667,
+        0.5479
+      ],
+      "mcnemar_p": 0.845019,
+      "step_guard_timeouts": 0,
+      "per_deck": {
+        "Artmage": {
+          "episodes": 12,
+          "wins": 7,
+          "losses": 5,
+          "draws": 0,
+          "win_rate": 0.5833,
+          "decisive_win_rate": 0.5833,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3195,
+            0.8067
+          ],
+          "low_sample_warning": true,
+          "avg_len": 260.0,
+          "seat0_win_rate": 0.6667,
+          "seat1_win_rate": 0.5
+        },
+        "Blitzclique": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.4167,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1933,
+            0.6805
+          ],
+          "low_sample_warning": true,
+          "avg_len": 188.4,
+          "seat0_win_rate": 0.8333,
+          "seat1_win_rate": 0.0
+        },
+        "Branded": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.4167,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1933,
+            0.6805
+          ],
+          "low_sample_warning": true,
+          "avg_len": 296.8,
+          "seat0_win_rate": 0.3333,
+          "seat1_win_rate": 0.5
+        },
+        "BrandedChaosRitual": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.4167,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1933,
+            0.6805
+          ],
+          "low_sample_warning": true,
+          "avg_len": 195.4,
+          "seat0_win_rate": 0.3333,
+          "seat1_win_rate": 0.5
+        },
+        "ChaosRitual": {
+          "episodes": 12,
+          "wins": 7,
+          "losses": 5,
+          "draws": 0,
+          "win_rate": 0.5833,
+          "decisive_win_rate": 0.5833,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3195,
+            0.8067
+          ],
+          "low_sample_warning": true,
+          "avg_len": 204.0,
+          "seat0_win_rate": 0.6667,
+          "seat1_win_rate": 0.5
+        },
+        "ClownCrew": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 192.2,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.5
+        },
+        "DarkMagician": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 129.0,
+          "seat0_win_rate": 0.3333,
+          "seat1_win_rate": 0.6667
+        },
+        "DarkMagicianChaosRitual": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 203.2,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.5
+        },
+        "Dracotail": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.4167,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1933,
+            0.6805
+          ],
+          "low_sample_warning": true,
+          "avg_len": 243.0,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.3333
+        },
+        "Elfnote": {
+          "episodes": 12,
+          "wins": 7,
+          "losses": 5,
+          "draws": 0,
+          "win_rate": 0.5833,
+          "decisive_win_rate": 0.5833,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3195,
+            0.8067
+          ],
+          "low_sample_warning": true,
+          "avg_len": 290.9,
+          "seat0_win_rate": 0.6667,
+          "seat1_win_rate": 0.5
+        },
+        "ElfnoteKewlTune": {
+          "episodes": 12,
+          "wins": 8,
+          "losses": 4,
+          "draws": 0,
+          "win_rate": 0.6667,
+          "decisive_win_rate": 0.6667,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3906,
+            0.8619
+          ],
+          "low_sample_warning": true,
+          "avg_len": 155.2,
+          "seat0_win_rate": 1.0,
+          "seat1_win_rate": 0.3333
+        },
+        "Invoked": {
+          "episodes": 12,
+          "wins": 7,
+          "losses": 5,
+          "draws": 0,
+          "win_rate": 0.5833,
+          "decisive_win_rate": 0.5833,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3195,
+            0.8067
+          ],
+          "low_sample_warning": true,
+          "avg_len": 188.8,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.6667
+        },
+        "Lunalight": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.4167,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1933,
+            0.6805
+          ],
+          "low_sample_warning": true,
+          "avg_len": 147.8,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.3333
+        },
+        "Maliss": {
+          "episodes": 12,
+          "wins": 8,
+          "losses": 4,
+          "draws": 0,
+          "win_rate": 0.6667,
+          "decisive_win_rate": 0.6667,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.3906,
+            0.8619
+          ],
+          "low_sample_warning": true,
+          "avg_len": 252.2,
+          "seat0_win_rate": 1.0,
+          "seat1_win_rate": 0.3333
+        },
+        "Rikka": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 160.3,
+          "seat0_win_rate": 0.8333,
+          "seat1_win_rate": 0.1667
+        },
+        "SacredBeast": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 174.6,
+          "seat0_win_rate": 0.6667,
+          "seat1_win_rate": 0.3333
+        },
+        "SkyStriker": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 5,
+          "draws": 2,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.1667,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 540.5,
+          "seat0_win_rate": 0.4167,
+          "seat1_win_rate": 0.5833
+        },
+        "Unchained": {
+          "episodes": 12,
+          "wins": 5,
+          "losses": 7,
+          "draws": 0,
+          "win_rate": 0.4167,
+          "decisive_win_rate": 0.4167,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.1933,
+            0.6805
+          ],
+          "low_sample_warning": true,
+          "avg_len": 181.8,
+          "seat0_win_rate": 0.5,
+          "seat1_win_rate": 0.3333
+        },
+        "Witchcrafter": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 169.1,
+          "seat0_win_rate": 0.3333,
+          "seat1_win_rate": 0.6667
+        },
+        "Yummy": {
+          "episodes": 12,
+          "wins": 6,
+          "losses": 6,
+          "draws": 0,
+          "win_rate": 0.5,
+          "decisive_win_rate": 0.5,
+          "draw_rate": 0.0,
+          "wilson_ci_95": [
+            0.2538,
+            0.7462
+          ],
+          "low_sample_warning": true,
+          "avg_len": 230.4,
+          "seat0_win_rate": 0.6667,
+          "seat1_win_rate": 0.3333
+        }
+      },
+      "elapsed_s": 236.59
+    }
+  },
+  "cross_domain_matchups": {},
+  "diagnostics": {
+    "play_mode": "self",
+    "toggle_domain_rand": true,
+    "deck_order_critic_used": true,
+    "card_tokens_128_used": true,
+    "episodes": 400,
+    "draws": 0,
+    "ep_incomplete_timeouts": 0,
+    "steps": 78660,
+    "threat_bank": "v3",
+    "num_threat_classes_total": 30,
+    "num_threat_classes_hidden": 29,
+    "belief_deck_acc": {
+      "overall": 0.8768,
+      "turn_1": 0.5773,
+      "turn_2": 0.9639,
+      "turn_3_plus": 0.9942
+    },
+    "belief_threat_macro_auroc": 0.956,
+    "belief_threat_within_deck_macro_auroc": 0.8681,
+    "belief_threat_within_deck_macro_auroc_hpos": 0.846,
+    "belief_threat_within_deck_macro_auroc_t12_h3": 0.7732,
+    "belief_threat_within_deck_hand_count_baseline_auroc": 0.6481,
+    "belief_threat_within_deck_excess_over_hand_count": 0.1979,
+    "belief_threat_within_deck_t12_h3_per_class_auroc": {
+      "Ash Blossom": 0.8893,
+      "Maxx \"C\"": 0.9343,
+      "Mulcharmy Fuwaross": 0.9085,
+      "Mulcharmy Purulia": 0.919,
+      "Infinite Impermanence": 0.8627,
+      "Nibiru": 0.868,
+      "Effect Veiler": 0.8262,
+      "Ghost Belle": 0.6217,
+      "Droll & Lock Bird": 0.8736,
+      "Ghost Ogre": 0.8255,
+      "Dominus Impulse": 0.7626,
+      "Dominus Purge": 0.7174,
+      "Triple Tactics Talent": 0.5891,
+      "Crossout Designator": 0.6638,
+      "Widow Anchor": 0.683,
+      "Super Polymerization": 0.6233,
+      "Lava Golem": 0.7896,
+      "Solemn Judgment": 0.4488,
+      "Any Handtrap (Hand)": 0.8839
+    },
+    "belief_threat_deck_prior_baseline_auroc": 0.8325,
+    "belief_threat_excess_auroc_over_prior": 0.1235,
+    "belief_threat_within_deck_per_class_auroc": {
+      "Ash Blossom": 0.9158,
+      "Maxx \"C\"": 0.9537,
+      "Mulcharmy Fuwaross": 0.9114,
+      "Mulcharmy Purulia": 0.8942,
+      "Infinite Impermanence": 0.9209,
+      "Nibiru": 0.8801,
+      "Effect Veiler": 0.8881,
+      "Ghost Belle": 0.8084,
+      "Droll & Lock Bird": 0.9084,
+      "Ghost Ogre": 0.8712,
+      "Dominus Impulse": 0.89,
+      "Dominus Purge": 0.82,
+      "Triple Tactics Talent": 0.7765,
+      "Crossout Designator": 0.8352,
+      "Widow Anchor": 0.8667,
+      "Super Polymerization": 0.8485,
+      "Lava Golem": 0.8781,
+      "Solemn Judgment": 0.7113,
+      "Any Handtrap (Hand)": 0.9158
+    },
+    "belief_threat_deck_prior_per_class_auroc": {
+      "Ash Blossom": 0.5526,
+      "Maxx \"C\"": 0.4973,
+      "Mulcharmy Fuwaross": 0.7023,
+      "Mulcharmy Purulia": 0.9511,
+      "Infinite Impermanence": 0.8448,
+      "Nibiru": 0.9745,
+      "Effect Veiler": 0.9372,
+      "Ghost Belle": 0.9443,
+      "Droll & Lock Bird": 0.6008,
+      "Ghost Ogre": 0.7491,
+      "Dominus Impulse": 0.8889,
+      "Dominus Purge": 0.9663,
+      "Triple Tactics Talent": 0.8456,
+      "Crossout Designator": 0.8927,
+      "Widow Anchor": 0.9755,
+      "Super Polymerization": 0.9443,
+      "Lava Golem": 0.9751,
+      "Solemn Judgment": 0.9845,
+      "Any Handtrap (Hand)": 0.5903
+    },
+    "belief_threat_per_class_auroc": {
+      "Ash Blossom": 0.9183,
+      "Maxx \"C\"": 0.958,
+      "Mulcharmy Fuwaross": 0.9366,
+      "Mulcharmy Purulia": 0.9874,
+      "Infinite Impermanence": 0.9642,
+      "Nibiru": 0.9872,
+      "Effect Veiler": 0.9791,
+      "Ghost Belle": 0.9401,
+      "Droll & Lock Bird": 0.9153,
+      "Ghost Ogre": 0.9241,
+      "Dominus Impulse": 0.9699,
+      "Dominus Purge": 0.9795,
+      "Triple Tactics Talent": 0.9074,
+      "Crossout Designator": 0.9498,
+      "Widow Anchor": 0.9932,
+      "Super Polymerization": 0.9667,
+      "Lava Golem": 0.9939,
+      "Solemn Judgment": 0.9701,
+      "Any Handtrap (Hand)": 0.9224,
+      "Facedown S/T": 0.6109
+    },
+    "legacy_leaky_comparison": {
+      "macro_auroc_no_mask_with_fd_st": 0.9303,
+      "macro_auroc_with_mask_with_fd_st": 0.9387,
+      "facedown_st_auroc": 0.6109
+    },
+    "critic_hlgauss_ptie": {
+      "brier": 0.0972,
+      "constant_baseline_brier": 0.2278,
+      "brier_skill_score": 0.5732,
+      "ece_10bin": 0.0192,
+      "auroc": 0.933,
+      "explained_var": 0.5733
+    },
+    "actor_obs_value_head": {
+      "brier": 0.1381,
+      "constant_baseline_brier": 0.2278,
+      "brier_skill_score": 0.3939,
+      "ece_10bin": 0.0174,
+      "auroc": 0.8685,
+      "explained_var": 0.3941
+    },
+    "critic_raw_value_ptie": {
+      "brier": 0.0972,
+      "constant_baseline_brier": 0.2278,
+      "brier_skill_score": 0.5732,
+      "ece_10bin": 0.0195,
+      "auroc": 0.9329,
+      "explained_var": 0.5733
+    },
+    "actor_obs_raw_value_head": {
+      "brier": 0.1383,
+      "constant_baseline_brier": 0.2278,
+      "brier_skill_score": 0.393,
+      "ece_10bin": 0.0157,
+      "auroc": 0.8678,
+      "explained_var": 0.3932
+    }
+  }
+}
